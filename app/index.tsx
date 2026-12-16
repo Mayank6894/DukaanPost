@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Image, Alert } from "react-native";
+import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Image, Alert, Share } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -62,7 +62,7 @@ export default function HomeScreen() {
       <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Choose platforms</Text><Text style={styles.helper}>Select one or more</Text></View>
       <View style={styles.channels}>{channels.map(ch => { const active = selected.includes(ch.name); return <Pressable key={ch.name} onPress={() => toggleChannel(ch.name)} style={[styles.channel, active && styles.channelActive]}><Ionicons name={ch.icon} size={21} color={active ? purple : "#7B8494"}/><Text style={[styles.channelText, active && styles.channelTextActive]}>{ch.name}</Text><Ionicons name={active ? "checkmark-circle" : "ellipse-outline"} size={17} color={active ? purple : "#C4CAD4"}/></Pressable>; })}</View>
       <Pressable style={styles.generate} onPress={generateDraft}><Ionicons name="sparkles" size={19} color="#FFFFFF"/><Text style={styles.generateText}>Create my campaign</Text><Ionicons name="arrow-forward" size={18} color="#FFFFFF"/></Pressable>
-      {generated && <View style={styles.resultCard}><View style={styles.resultHeader}><View><Text style={styles.resultEyebrow}>CAMPAIGN DRAFT · SAMPLE</Text><Text style={styles.resultTitle}>Your copy is ready</Text></View><Ionicons name="checkmark-circle" size={25} color="#16A36A"/></View><Text style={styles.resultCaption}>{caption}</Text><Text style={styles.resultNote}>Prepared for: {selected.join(" • ")} · {language}. This is a local sample draft, not AI-generated content.</Text></View>}
+      {generated && <View style={styles.resultCard}><View style={styles.resultHeader}><View><Text style={styles.resultEyebrow}>CAMPAIGN DRAFT · SAMPLE</Text><Text style={styles.resultTitle}>Your copy is ready</Text></View><Ionicons name="checkmark-circle" size={25} color="#16A36A"/></View><Text style={styles.resultCaption}>{caption}</Text><Text style={styles.resultNote}>Prepared for: {selected.join(" • ")} · {language}. This is a local sample draft, not AI-generated content.</Text><Pressable style={styles.copyButton} onPress={() => Share.share({ message: caption })}><Ionicons name="share-social-outline" size={17} color={purple}/><Text style={styles.copyText}>Share campaign text</Text></Pressable></View>}
       <Text style={styles.footer}>Made for India's retailers & wholesalers</Text>
     </ScrollView>
   </View>;
@@ -85,5 +85,5 @@ const styles = StyleSheet.create({
   channelText:{color:"#626C7D",fontSize:11,fontWeight:"700",flex:1},channelTextActive:{color:ink},generate:{backgroundColor:purple,borderRadius:14,padding:16,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:10,shadowColor:purple,shadowOpacity:0.2,shadowRadius:10,elevation:3},
   generateText:{color:"#FFFFFF",fontSize:14,fontWeight:"800",flex:1,textAlign:"center"},resultCard:{backgroundColor:"#FFFFFF",borderRadius:17,padding:16,marginTop:17,borderWidth:1,borderColor:"#E5E1FF"},
   resultHeader:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginBottom:13},resultEyebrow:{color:purple,fontSize:9,fontWeight:"800",letterSpacing:1},resultTitle:{color:ink,fontSize:17,fontWeight:"800",marginTop:3},
-  resultCaption:{color:"#354052",fontSize:13,lineHeight:21},resultNote:{color:muted,fontSize:10,marginTop:12},footer:{textAlign:"center",color:"#9AA2AF",fontSize:10,marginTop:25}
+  resultCaption:{color:"#354052",fontSize:13,lineHeight:21},resultNote:{color:muted,fontSize:10,marginTop:12},copyButton:{flexDirection:"row",gap:7,alignItems:"center",marginTop:13,paddingTop:12,borderTopWidth:1,borderColor:"#EEF0F4"},copyText:{color:purple,fontWeight:"800",fontSize:12},footer:{textAlign:"center",color:"#9AA2AF",fontSize:10,marginTop:25}
 });
