@@ -1,0 +1,137 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidShopProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.shopName is string && data.shopName.size() >= 2 && data.shopName.size() <= 60 &&
+             data.category is string && data.category.size() >= 2 && data.category.size() <= 40 &&
+             data.city is string && data.city.size() <= 60 &&
+             data.tagline is string && data.tagline.size() <= 120 &&
+             data.contactPhone is string && data.contactPhone.size() <= 30 &&
+             data.preferredLanguage in ['English', 'Hinglish', 'Hindi'] &&
+             data.brandTone in ['Warm & Local', 'Festive & Vibrant', 'Premium & Minimal', 'Urgent Deal'];
+    }
+
+    function isValidMarketingPost(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.platform in ['WHATSAPP', 'INSTAGRAM', 'FACEBOOK', 'GOOGLE_BUSINESS', 'SMS_FLYER'] &&
+             data.campaignType in ['FLASH_SALE', 'NEW_ARRIVAL', 'FESTIVAL', 'LOYALTY', 'DAILY_SPECIAL', 'PRODUCT_SPOTLIGHT'] &&
+             data.language is string && data.language.size() >= 1 && data.language.size() <= 30 &&
+             data.offerBadge is string && data.offerBadge.size() <= 30 &&
+             data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 2000 &&
+             data.callToAction is string && data.callToAction.size() <= 160 &&
+             data.hashtags is list && data.hashtags.size() <= 10 &&
+             (data.hashtags.size() == 0 || data.hashtags[0] is string) &&
+             data.posterTheme in ['TERRACOTTA', 'SAFFRON', 'INDIGO', 'EMERALD'] &&
+             data.shopNameSnapshot is string && data.shopNameSnapshot.size() <= 60 &&
+             data.favorite is bool;
+    }
+
+    match /users/{userId}/shops/{shopId} {
+      allow get: if isOwner(userId) && isValidId(shopId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(shopId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'shopName', 'category', 'city', 'tagline',
+                         'contactPhone', 'preferredLanguage', 'brandTone',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'shopName', 'category', 'city', 'tagline',
+                         'contactPhone', 'preferredLanguage', 'brandTone',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidShopProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(shopId) &&
+                       isValidShopProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'shopName', 'category', 'city', 'tagline',
+                         'contactPhone', 'preferredLanguage', 'brandTone', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(shopId);
+    }
+
+    match /users/{userId}/posts/{postId} {
+      allow get: if isOwner(userId) && isValidId(postId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(postId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'title', 'platform', 'campaignType', 'language',
+                         'offerBadge', 'caption', 'callToAction', 'hashtags',
+                         'posterTheme', 'shopNameSnapshot', 'favorite',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'title', 'platform', 'campaignType', 'language',
+                         'offerBadge', 'caption', 'callToAction', 'hashtags',
+                         'posterTheme', 'shopNameSnapshot', 'favorite',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidMarketingPost(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(postId) &&
+                       isValidMarketingPost(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['favorite', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'platform', 'campaignType', 'language',
+                           'offerBadge', 'caption', 'callToAction', 'hashtags',
+                           'posterTheme', 'shopNameSnapshot', 'favorite', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(postId);
+    }
+  }
+}

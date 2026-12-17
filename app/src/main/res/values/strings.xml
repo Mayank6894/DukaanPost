@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DukaanPost</string>
+    <string name="tagline">AI Marketing Studio for Small Businesses</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="nav_studio">Studio</string>
+    <string name="nav_poster">Poster</string>
+    <string name="nav_saved">Saved</string>
+    <string name="nav_shop">My Shop</string>
+    <string name="generate_campaign">Generate Campaign</string>
+    <string name="generating_campaign">Crafting your campaign…</string>
+    <string name="save_post">Save Post</string>
+    <string name="share_poster">Share Poster</string>
+    <string name="copy_caption">Copy Copy</string>
+    <string name="sign_out">Sign Out</string>
+</resources>

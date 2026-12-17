@@ -1,0 +1,346 @@
+package com.example.ai
+
+import android.graphics.Bitmap
+import android.util.Log
+import com.example.model.BrandTone
+import com.example.model.CampaignIdea
+import com.example.model.CampaignType
+import com.example.model.GeneratedCampaignDraft
+import com.example.model.MarketingPlatform
+import com.example.model.PostLanguage
+import com.example.model.PosterTheme
+import com.example.model.ShopProfile
+import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.QuotaExceededException
+import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.Schema
+import com.google.firebase.ai.type.ServerException
+import com.google.firebase.ai.type.ThinkingLevel
+import com.google.firebase.ai.type.content
+import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
+
+private const val TAG = "MarketingAiService"
+private const val PRIMARY_MODEL = "gemini-4-hydrogen"
+private const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
+private const val PRIMARY_TIMEOUT_MS = 25_000L
+private const val FALLBACK_TIMEOUT_MS = 35_000L
+
+private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
+private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
+private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
+    "unavailable",
+    "overloaded",
+    "high demand",
+    "resource exhausted",
+    "resource_exhausted",
+    "quota",
+    "rate limit",
+    "too many requests",
+    "deadline exceeded",
+)
+
+class MarketingAiService {
+
+    private val campaignSchema = Schema.obj(
+        properties = mapOf(
+            "title" to Schema.string(description = "Punchy headline for a promotional poster (max 65 chars)"),
+            "offerBadge" to Schema.string(description = "Short offer badge like 'FLAT 20% OFF', 'FRESH TODAY', or 'NEW ARRIVAL' (max 22 chars)"),
+            "caption" to Schema.string(description = "Complete ready-to-post marketing copy formatted for the target platform with natural emojis and line breaks"),
+            "callToAction" to Schema.string(description = "Clear action line telling customers how to order, visit, or reply (max 110 chars)"),
+            "hashtags" to Schema.array(
+                items = Schema.string(),
+                description = "3 to 7 relevant local/product hashtags starting with #"
+            ),
+            "marketingTip" to Schema.string(description = "One practical tip for when or how the shop owner should post this for best reach")
+        )
+    )
+
+    private val ideasSchema = Schema.obj(
+        properties = mapOf(
+            "ideas" to Schema.array(
+                items = Schema.obj(
+                    properties = mapOf(
+                        "title" to Schema.string(description = "Short campaign title (max 45 chars)"),
+                        "campaignType" to Schema.enumeration(
+                            values = CampaignType.entries.map { it.name },
+                            description = "Campaign category enum"
+                        ),
+                        "platform" to Schema.enumeration(
+                            values = MarketingPlatform.entries.map { it.name },
+                            description = "Best marketing platform enum"
+                        ),
+                        "promptSummary" to Schema.string(description = "Ready-to-use product/offer brief the shop owner can tap to generate immediately (max 140 chars)")
+                    )
+                ),
+                description = "Exactly 3 practical marketing campaign ideas tailored to the shop"
+            )
+        )
+    )
+
+    private val systemPrompt = content {
+        text(
+            "You are DukaanPost, a sharp, practical marketing strategist for neighborhood small businesses " +
+                "(local shops, bakeries, boutiques, salons, cafes, electronics stores, and kirana outlets). " +
+                "Write authentic, conversion-focused, culturally warm copy without corporate jargon. " +
+                "Adapt formatting strictly to the requested platform, language (English, Hinglish, or Hindi in Devanagari), and brand tone."
+        )
+    }
+
+    private fun campaignConfig(level: ThinkingLevel) = generationConfig {
+        responseMimeType = "application/json"
+        responseSchema = campaignSchema
+        maxOutputTokens = 4096
+        thinkingConfig = thinkingConfig {
+            thinkingLevel = level
+        }
+    }
+
+    private fun ideasConfig(level: ThinkingLevel) = generationConfig {
+        responseMimeType = "application/json"
+        responseSchema = ideasSchema
+        maxOutputTokens = 4096
+        thinkingConfig = thinkingConfig {
+            thinkingLevel = level
+        }
+    }
+
+    private val primaryCampaignModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = PRIMARY_MODEL,
+            generationConfig = campaignConfig(ThinkingLevel.LOW),
+            systemInstruction = systemPrompt
+        )
+    }
+
+    private val fallbackCampaignModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = FALLBACK_MODEL,
+            generationConfig = campaignConfig(ThinkingLevel.MINIMAL),
+            systemInstruction = systemPrompt
+        )
+    }
+
+    private val primaryIdeasModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = PRIMARY_MODEL,
+            generationConfig = ideasConfig(ThinkingLevel.LOW),
+            systemInstruction = systemPrompt
+        )
+    }
+
+    private val fallbackIdeasModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = FALLBACK_MODEL,
+            generationConfig = ideasConfig(ThinkingLevel.MINIMAL),
+            systemInstruction = systemPrompt
+        )
+    }
+
+    private fun isTransientAiFailure(e: Exception): Boolean {
+        if (e is RequestTimeoutException || e is QuotaExceededException) {
+            return true
+        }
+        if (e is ServerException) {
+            val message = e.message.orEmpty().lowercase()
+            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
+                return false
+            }
+            return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
+                TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
+        }
+        return false
+    }
+
+    private suspend fun <T> runWithFallback(
+        primary: GenerativeModel,
+        fallback: GenerativeModel,
+        block: suspend (GenerativeModel) -> T
+    ): T {
+        try {
+            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; failing over", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientAiFailure(e)) {
+                throw e
+            }
+            Log.w(TAG, "Primary model hit transient error; failing over", e)
+        }
+        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
+    }
+
+    private fun scaleBitmapForUpload(bitmap: Bitmap, maxDimension: Int = 1024): Bitmap {
+        val width = bitmap.width
+        val height = bitmap.height
+        if (width <= maxDimension && height <= maxDimension) return bitmap
+        val ratio = minOf(maxDimension.toFloat() / width, maxDimension.toFloat() / height)
+        val targetW = (width * ratio).toInt().coerceAtLeast(1)
+        val targetH = (height * ratio).toInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
+    }
+
+    suspend fun generateCampaign(
+        brief: String,
+        shopProfile: ShopProfile?,
+        platform: MarketingPlatform,
+        campaignType: CampaignType,
+        language: PostLanguage,
+        tone: BrandTone,
+        productBitmap: Bitmap?,
+        onStreamProgress: (Int) -> Unit
+    ): GeneratedCampaignDraft {
+        val shopName = shopProfile?.shopName?.ifBlank { "My Local Shop" } ?: "My Local Shop"
+        val category = shopProfile?.category?.ifBlank { "Retail & Local Business" } ?: "Retail & Local Business"
+        val city = shopProfile?.city.orEmpty()
+        val tagline = shopProfile?.tagline.orEmpty()
+        val phone = shopProfile?.contactPhone.orEmpty()
+
+        val promptText = buildString {
+            appendLine("Create a high-converting marketing post for this small business:")
+            appendLine("- Shop Name: $shopName")
+            appendLine("- Business Category: $category")
+            if (city.isNotBlank()) appendLine("- Location / Area: $city")
+            if (tagline.isNotBlank()) appendLine("- Shop Tagline: $tagline")
+            if (phone.isNotBlank()) appendLine("- Order/Contact Phone: $phone")
+            appendLine("- Target Platform: ${platform.label} (${platform.shortHint})")
+            appendLine("- Campaign Type: ${campaignType.label} (${campaignType.promptHint})")
+            appendLine("- Output Language: ${language.label}")
+            appendLine("- Brand Tone: ${tone.label}")
+            appendLine()
+            if (brief.isNotBlank()) {
+                appendLine("Merchant's Product / Offer Brief:")
+                appendLine(brief.trim())
+            } else {
+                appendLine("Analyze the attached product photo and craft a compelling offer/post highlighting what makes it irresistible to buy today.")
+            }
+            if (productBitmap != null) {
+                appendLine()
+                appendLine("Use visual details from the attached product photo (colors, texture, packaging, appeal) in the headline and caption.")
+            }
+            if (language == PostLanguage.HINGLISH) {
+                appendLine("Write natural conversational Hinglish (Roman script mixing Hindi & English words naturally as local Indian shoppers speak).")
+            } else if (language == PostLanguage.HINDI) {
+                appendLine("Write natural, crisp Hindi in Devanagari script.")
+            }
+        }
+
+        val inputContent: Content = if (productBitmap != null) {
+            val scaled = scaleBitmapForUpload(productBitmap)
+            content {
+                image(scaled)
+                text(promptText)
+            }
+        } else {
+            content {
+                text(promptText)
+            }
+        }
+
+        val jsonString = runWithFallback(
+            primary = primaryCampaignModel,
+            fallback = fallbackCampaignModel
+        ) { model ->
+            val buffer = StringBuilder()
+            model.generateContentStream(inputContent).collect { chunk ->
+                val delta = chunk.text
+                if (!delta.isNullOrEmpty()) {
+                    buffer.append(delta)
+                    onStreamProgress(buffer.length)
+                }
+            }
+            buffer.toString()
+        }
+
+        if (jsonString.isBlank()) {
+            throw IllegalStateException("AI model returned an empty response.")
+        }
+
+        val json = JSONObject(jsonString)
+        val hashtagsArray = json.optJSONArray("hashtags")
+        val hashtags = if (hashtagsArray != null) {
+            (0 until hashtagsArray.length())
+                .mapNotNull { idx -> hashtagsArray.optString(idx).trim().takeIf { it.isNotEmpty() } }
+                .map { if (it.startsWith("#")) it else "#$it" }
+                .take(10)
+        } else {
+            emptyList()
+        }
+
+        val defaultTheme = when (campaignType) {
+            CampaignType.FESTIVAL -> PosterTheme.SAFFRON
+            CampaignType.LOYALTY, CampaignType.NEW_ARRIVAL -> PosterTheme.INDIGO
+            CampaignType.DAILY_SPECIAL -> PosterTheme.EMERALD
+            else -> PosterTheme.TERRACOTTA
+        }
+
+        return GeneratedCampaignDraft(
+            title = json.optString("title", "Special Offer at $shopName").take(100),
+            offerBadge = json.optString("offerBadge", campaignType.label.uppercase()).take(30),
+            caption = json.optString("caption", "").take(2000),
+            callToAction = json.optString("callToAction", "Visit us or message us today!").take(160),
+            hashtags = hashtags,
+            marketingTip = json.optString("marketingTip", "Share during peak evening hours and pin to WhatsApp Status."),
+            platform = platform,
+            campaignType = campaignType,
+            language = language,
+            posterTheme = defaultTheme
+        )
+    }
+
+    suspend fun generateQuickIdeas(shopProfile: ShopProfile?): List<CampaignIdea> {
+        val shopName = shopProfile?.shopName?.ifBlank { "Neighborhood Shop" } ?: "Neighborhood Shop"
+        val category = shopProfile?.category?.ifBlank { "Retail & Local Business" } ?: "Retail & Local Business"
+        val city = shopProfile?.city.orEmpty()
+
+        val prompt = buildString {
+            appendLine("Suggest 3 practical, high-impact marketing post ideas for this week for:")
+            appendLine("- Shop Name: $shopName")
+            appendLine("- Category: $category")
+            if (city.isNotBlank()) appendLine("- City: $city")
+            appendLine("Make each idea specific, easy to run this week, and actionable.")
+        }
+
+        val jsonString = runWithFallback(
+            primary = primaryIdeasModel,
+            fallback = fallbackIdeasModel
+        ) { model ->
+            val buffer = StringBuilder()
+            model.generateContentStream(prompt).collect { chunk ->
+                buffer.append(chunk.text.orEmpty())
+            }
+            buffer.toString()
+        }
+
+        if (jsonString.isBlank()) {
+            throw IllegalStateException("AI model returned empty campaign ideas.")
+        }
+
+        val root = JSONObject(jsonString)
+        val ideasArray = root.optJSONArray("ideas") ?: return emptyList()
+        return (0 until ideasArray.length()).mapNotNull { idx ->
+            val obj = ideasArray.optJSONObject(idx) ?: return@mapNotNull null
+            val title = obj.optString("title").trim()
+            val summary = obj.optString("promptSummary").trim()
+            if (title.isEmpty() || summary.isEmpty()) return@mapNotNull null
+            CampaignIdea(
+                title = title,
+                campaignType = CampaignType.fromRaw(obj.optString("campaignType")),
+                platform = MarketingPlatform.fromRaw(obj.optString("platform")),
+                promptSummary = summary
+            )
+        }
+    }
+}

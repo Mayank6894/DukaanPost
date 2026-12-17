@@ -1,0 +1,165 @@
+{
+  "entities": {
+    "ShopProfile": {
+      "title": "ShopProfile",
+      "description": "Small business shop branding and marketing preferences owned by a user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "shopName": {
+          "type": "string",
+          "description": "Storefront or business name (2-60 chars)."
+        },
+        "category": {
+          "type": "string",
+          "description": "Business category (2-40 chars)."
+        },
+        "city": {
+          "type": "string",
+          "description": "Neighborhood or city name (0-60 chars)."
+        },
+        "tagline": {
+          "type": "string",
+          "description": "Short brand slogan or USP (0-120 chars)."
+        },
+        "contactPhone": {
+          "type": "string",
+          "description": "Customer WhatsApp or order phone number (0-30 chars)."
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["English", "Hinglish", "Hindi"],
+          "description": "Default post copy language."
+        },
+        "brandTone": {
+          "type": "string",
+          "enum": ["Warm & Local", "Festive & Vibrant", "Premium & Minimal", "Urgent Deal"],
+          "description": "Default brand voice for generated campaigns."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when shop profile was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when shop profile was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "shopName",
+        "category",
+        "city",
+        "tagline",
+        "contactPhone",
+        "preferredLanguage",
+        "brandTone",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MarketingPost": {
+      "title": "MarketingPost",
+      "description": "AI-generated and saved social/WhatsApp marketing post for a small business.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Campaign headline for poster and list view (1-100 chars)."
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["WHATSAPP", "INSTAGRAM", "FACEBOOK", "GOOGLE_BUSINESS", "SMS_FLYER"],
+          "description": "Target marketing channel."
+        },
+        "campaignType": {
+          "type": "string",
+          "enum": ["FLASH_SALE", "NEW_ARRIVAL", "FESTIVAL", "LOYALTY", "DAILY_SPECIAL", "PRODUCT_SPOTLIGHT"],
+          "description": "Type of promotional campaign."
+        },
+        "language": {
+          "type": "string",
+          "description": "Language used for generated copy (1-30 chars)."
+        },
+        "offerBadge": {
+          "type": "string",
+          "description": "Short promotional badge text (0-30 chars)."
+        },
+        "caption": {
+          "type": "string",
+          "description": "Generated post body and copy (1-2000 chars)."
+        },
+        "callToAction": {
+          "type": "string",
+          "description": "Actionable customer CTA (0-160 chars)."
+        },
+        "hashtags": {
+          "type": "array",
+          "description": "Up to 10 campaign hashtags."
+        },
+        "posterTheme": {
+          "type": "string",
+          "enum": ["TERRACOTTA", "SAFFRON", "INDIGO", "EMERALD"],
+          "description": "Selected visual poster card color theme."
+        },
+        "shopNameSnapshot": {
+          "type": "string",
+          "description": "Shop name snapshot at post creation time (0-60 chars)."
+        },
+        "favorite": {
+          "type": "boolean",
+          "description": "Whether the merchant starred this post for quick reuse."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "platform",
+        "campaignType",
+        "language",
+        "offerBadge",
+        "caption",
+        "callToAction",
+        "hashtags",
+        "posterTheme",
+        "shopNameSnapshot",
+        "favorite",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/shops/{shopId}": {
+      "schema": {
+        "$ref": "#/entities/ShopProfile"
+      },
+      "description": "User-owned small business shop profile and brand kit."
+    },
+    "/users/{userId}/posts/{postId}": {
+      "schema": {
+        "$ref": "#/entities/MarketingPost"
+      },
+      "description": "User-owned saved marketing campaigns and posts."
+    }
+  }
+}
