@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         // Configure App Check with launch intent before any UI or Firebase operations
-        if (!BuildConfig.OFFLINE_PREVIEW) configureAppCheck(this, intent)
+        if (!BuildConfig.OFFLINE_PREVIEW) configureAppCheck(this)
 
         enableEdgeToEdge()
         setContent {

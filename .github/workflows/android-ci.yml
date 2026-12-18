@@ -86,4 +86,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: node --check functions/index.js && node --test functions/test/*.test.js
+      - run: node --check functions/index.js && node --test functions/test/*.test.js scripts/prepare-firebase-android.test.js

@@ -1,0 +1,67 @@
+name: Owner live Firebase APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate stable owner test signing key and Firebase config
+        env:
+          FIREBASE_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+          DUKAANPOST_TEST_KEYSTORE_BASE64: ${{ secrets.DUKAANPOST_TEST_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$DUKAANPOST_TEST_KEYSTORE_BASE64" ]]; then
+            echo "::error::Missing DUKAANPOST_TEST_KEYSTORE_BASE64 (owner-held debug-only key)."
+            exit 1
+          fi
+          mkdir -p "$HOME/.android"
+          umask 077
+          printf '%s' "$DUKAANPOST_TEST_KEYSTORE_BASE64" | base64 -d > "$HOME/.android/debug.keystore"
+          FINGERPRINT="$(keytool -J-Duser.language=en -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | awk '/SHA1:/{print $2; exit}')"
+          test -n "$FINGERPRINT"
+          DUKAANPOST_EXPECTED_SHA1="$FINGERPRINT" node scripts/prepare-firebase-android.js
+      - name: Use runner Android SDK
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Assemble and verify actual Firebase-connected debug APK
+        run: |
+          bash gradlew --no-daemon :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          APKANALYZER="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/apkanalyzer' -type f | sort -V | tail -1)"
+          test "$("$APKANALYZER" manifest application-id "$APK")" = "com.aistudio.dukaanpost.mkrtxz"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK"
+          mkdir -p live-output
+          cp "$APK" live-output/DukaanPost-Live-Test.apk
+          (cd live-output && sha256sum DukaanPost-Live-Test.apk > SHA256SUMS.txt)
+      - name: Publish test artifact only in private repository
+        if: github.event.repository.private == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: DukaanPost-Live-Test
+          path: live-output/
+          retention-days: 7
+      - name: Public repository safeguard
+        if: github.event.repository.private == false
+        run: echo "::notice::Live build artifacts are not uploaded to public repositories. Use a private repo or build on your own computer."
+      - name: Remove owner configuration and private test signing key
+        if: always()
+        run: rm -f app/google-services.json "$HOME/.android/debug.keystore"

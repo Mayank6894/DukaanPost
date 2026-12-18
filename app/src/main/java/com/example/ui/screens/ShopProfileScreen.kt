@@ -404,7 +404,7 @@ fun ShopProfileScreen(
             TextButton(onClick = { confirmAccountDelete = true }, enabled = !deletingAccount) {
                 Text("Delete my DukaanPost account", color = MaterialTheme.colorScheme.error)
             }
-            Text("Your selected product photo and brief are processed by Google Firebase AI when you generate a campaign. Saved copy and shop details are stored in Firestore. Photos saved with campaigns stay on this device.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Free Gemini may use your non-personal product brief and selected photo to improve services. Do not include personal or confidential details. Saved shop contact details are not sent automatically. Saved copy and shop details are stored in Firestore; saved campaign photos stay on this device.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.height(16.dp))
         }
     }

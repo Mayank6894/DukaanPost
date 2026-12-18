@@ -185,7 +185,7 @@ class DukaanViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Campaign batch failed", e)
+                Log.w(TAG, "Campaign batch failed: ${e.javaClass.simpleName}")
                 _generationState.value = AiGenState.Error("Could not generate campaigns. Check your connection and try again.")
                 _generationNote.value = ""
             }
@@ -193,11 +193,10 @@ class DukaanViewModel(
     }
 
     fun sparkWeeklyIdeas() {
-        val profile = (shopProfileState.value as? UiState.Success)?.data
         viewModelScope.launch {
             _ideasState.value = UiState.Loading
             try {
-                val ideas = aiService.generateQuickIdeas(profile)
+                val ideas = aiService.generateQuickIdeas()
                 _ideasState.value = UiState.Success(ideas)
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "Ideas generation timed out", e)
@@ -205,8 +204,8 @@ class DukaanViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Ideas generation failed", e)
-                _ideasState.value = UiState.Error(e.localizedMessage ?: "Could not generate ideas.")
+                Log.e(TAG, "Ideas generation failed: ${e.javaClass.simpleName}")
+                _ideasState.value = UiState.Error("Could not generate ideas. Check connection or AI setup and try again.")
             }
         }
     }

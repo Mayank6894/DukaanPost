@@ -2,7 +2,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 const dir = path.resolve(__dirname, "../legal-site");
 const out = path.resolve(__dirname, "../legal-public");
-const config = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+let config;
+try {
+  config = JSON.parse(process.env.DUKAANPOST_LEGAL_CONFIG_JSON || fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+} catch {
+  throw new Error("Provide verified legal-site/config.json or DUKAANPOST_LEGAL_CONFIG_JSON (valid JSON).");
+}
 for (const key of ["operator", "supportEmail", "retentionDetails", "effectiveDate"]) {
   if (typeof config[key] !== "string" || !config[key].trim() || /example\.|placeholder|replace me|TODO/i.test(config[key])) throw new Error("Verified owner configuration required: " + key);
 }

@@ -14,6 +14,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.Schema
@@ -122,7 +123,7 @@ class MarketingAiService {
     }
 
     private val primaryCampaignModel by lazy {
-        Firebase.ai.generativeModel(
+        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = PRIMARY_MODEL,
             generationConfig = campaignConfig(ThinkingLevel.LOW),
             systemInstruction = systemPrompt
@@ -130,7 +131,7 @@ class MarketingAiService {
     }
 
     private val fallbackCampaignModel by lazy {
-        Firebase.ai.generativeModel(
+        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = FALLBACK_MODEL,
             generationConfig = campaignConfig(ThinkingLevel.MINIMAL),
             systemInstruction = systemPrompt
@@ -138,7 +139,7 @@ class MarketingAiService {
     }
 
     private val primaryIdeasModel by lazy {
-        Firebase.ai.generativeModel(
+        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = PRIMARY_MODEL,
             generationConfig = ideasConfig(ThinkingLevel.LOW),
             systemInstruction = systemPrompt
@@ -146,7 +147,7 @@ class MarketingAiService {
     }
 
     private val fallbackIdeasModel by lazy {
-        Firebase.ai.generativeModel(
+        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = FALLBACK_MODEL,
             generationConfig = ideasConfig(ThinkingLevel.MINIMAL),
             systemInstruction = systemPrompt
@@ -177,14 +178,14 @@ class MarketingAiService {
             return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; failing over", e)
+            Log.w(TAG, "Primary model timed out; failing over")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (!isTransientAiFailure(e)) {
                 throw e
             }
-            Log.w(TAG, "Primary model hit transient error; failing over", e)
+            Log.w(TAG, "Primary model hit transient error; failing over")
         }
         return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
     }
@@ -212,18 +213,11 @@ class MarketingAiService {
         val requested = platforms.distinct()
         require(requested.isNotEmpty())
         val shopName = shopProfile?.shopName?.ifBlank { "My Local Shop" } ?: "My Local Shop"
-        val category = shopProfile?.category?.ifBlank { "Retail & Local Business" } ?: "Retail & Local Business"
-        val city = shopProfile?.city.orEmpty()
-        val tagline = shopProfile?.tagline.orEmpty()
-        val phone = shopProfile?.contactPhone.orEmpty()
 
         val promptText = buildString {
             appendLine("Create a high-converting marketing post for this small business:")
-            appendLine("- Shop Name: $shopName")
-            appendLine("- Business Category: $category")
-            if (city.isNotBlank()) appendLine("- Location / Area: $city")
-            if (tagline.isNotBlank()) appendLine("- Shop Tagline: $tagline")
-            if (phone.isNotBlank()) appendLine("- Order/Contact Phone: $phone")
+            // Spark Gemini must not receive saved account/shop identifiers or contact information.
+            appendLine("- Business type: small Indian retail or wholesale business")
             appendLine("- Target Platforms: ${requested.joinToString { it.name + " (" + it.shortHint + ")" }}")
             appendLine("Return exactly one campaign object per requested platform, using its exact ID.")
             appendLine("- Campaign Type: ${campaignType.label} (${campaignType.promptHint})")
@@ -320,16 +314,10 @@ class MarketingAiService {
         return requested.mapNotNull { drafts[it] }
     }
 
-    suspend fun generateQuickIdeas(shopProfile: ShopProfile?): List<CampaignIdea> {
-        val shopName = shopProfile?.shopName?.ifBlank { "Neighborhood Shop" } ?: "Neighborhood Shop"
-        val category = shopProfile?.category?.ifBlank { "Retail & Local Business" } ?: "Retail & Local Business"
-        val city = shopProfile?.city.orEmpty()
+    suspend fun generateQuickIdeas(): List<CampaignIdea> {
 
         val prompt = buildString {
-            appendLine("Suggest 3 practical, high-impact marketing post ideas for this week for:")
-            appendLine("- Shop Name: $shopName")
-            appendLine("- Category: $category")
-            if (city.isNotBlank()) appendLine("- City: $city")
+            appendLine("Suggest 3 practical marketing post ideas for a small Indian retail or wholesale shop this week.")
             appendLine("Make each idea specific, easy to run this week, and actionable.")
         }
 

@@ -25,7 +25,7 @@ fun LegalInfoLinks() {
     }
     open?.let { title ->
         val details = when (title) {
-            "Privacy policy" -> """DukaanPost uses Google sign-in to identify your account. Your shop details, generated campaigns and submitted content reports are stored in your private cloud account. Only a photo you choose and the necessary product brief/shop details are sent to Google Firebase AI Logic for generation. Photos saved with campaigns remain on this device. Exports may be shared with other apps only when you choose. Please do not submit customer lists, personal identity documents, or payment details.
+            "Privacy policy" -> """DukaanPost uses Google sign-in to identify your account. Your shop details, generated campaigns and submitted content reports are stored in your private cloud account. When you request generation, the non-personal product brief and chosen photo are sent to Google Firebase AI Logic. Saved shop name, phone, location and tagline are not automatically sent. The free Gemini API may use inputs and outputs to improve services, including review by people. Photos saved with campaigns remain on this device. Exports may be shared with other apps only when you choose. Only submit non-personal, non-confidential product information; do not submit names, phone numbers, faces, customer details, identity documents or payment information.
 
 We use account data to provide the app, secure access, save campaigns and review AI reports. We do not include an ad SDK or paid purchase flow in the free beta. AI output can contain mistakes; review it before posting.
 

@@ -12,7 +12,7 @@ Android-first AI marketing assistant for Indian retailers and wholesalers. The n
 
 ## Build and test
 1. Install Android SDK 36 and JDK 21, and use the checked-in Gradle wrapper.
-2. Provide your own Firebase Android app's `app/google-services.json` (not committed) matching existing application ID `com.aistudio.dukaanpost.mkrtxz`, enable Google Sign-In, configure OAuth signing fingerprints, AI Logic and App Check, and configure the named Firestore database in the existing resource/config files. Do not use the compile-only CI fixture with a real deployment.
+2. The owner’s live Firebase project is `dukaanpost-f9f5f`: Android registration, Google sign-in, Mumbai Firestore and its rules, and Gemini API are provisioned. Follow [live setup and environment validation](docs/LIVE_FIREBASE_SETUP.md). Provide your own Firebase Android app's `app/google-services.json` (not committed) matching existing application ID `com.aistudio.dukaanpost.mkrtxz`, enable Google Sign-In, configure OAuth signing fingerprints, AI Logic and App Check, and configure the named Firestore database in the existing resource/config files. Do not use the compile-only CI fixture with a real deployment.
 3. Run `bash gradlew :app:assembleDebug :app:lintDebug :app:testDebugUnitTest`.
 4. With Node and Java, run `npm install` then `npm run test:rules` for Firestore emulator tests. This uses a separate demo configuration; deploy rules to the correct production database only after passing.
 5. See [release checklist](docs/DECEMBER_RELEASE.md). Do not use debug signing for release.
@@ -28,3 +28,6 @@ Download the distinct offline APK from the latest successful [Android and Firest
 
 ### Approved brand
 H-1 is the selected storefront/send mark: Midnight Navy #12233B, Champagne Gold #D5B675 and Warm Ivory #FAF5E9. The native Android icon, light/dark theme, onboarding, home and preview use this palette. The legal website templates match it. Support: mayank.agarwal6894@gmail.com (owner-confirmed); public policy deployment still requires verified processing/retention and effective date.
+
+## Live Firebase environment
+Use the owner’s project `dukaanpost-f9f5f`; native Android does not use a standalone Gemini API key. The authenticated configuration preflight and manually triggered private live APK workflow are documented in [Live Firebase Setup](docs/LIVE_FIREBASE_SETUP.md). Keep all actual config and private debug signing material outside Git.

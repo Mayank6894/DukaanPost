@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.TipsAndUpdates
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
@@ -107,6 +108,8 @@ fun StudioScreen(
 
     var briefText by rememberSaveable { mutableStateOf("") }
     var confirmedOffer by rememberSaveable { mutableStateOf("") }
+    var safeInputConfirmed by remember { mutableStateOf(false) }
+    LaunchedEffect(briefText, confirmedOffer, attachedBitmap) { safeInputConfirmed = false }
     var selectedMask by rememberSaveable { mutableStateOf(1 shl MarketingPlatform.WHATSAPP.ordinal) }
     val selectedPlatforms = MarketingPlatform.entries.filter { selectedMask and (1 shl it.ordinal) != 0 }
     val drafts by viewModel.drafts.collectAsStateWithLifecycle()
@@ -337,9 +340,14 @@ fun StudioScreen(
                         }
                     }
 
-                    Text("AI processes your brief and selected photo with Google Firebase AI. Nothing is published until you share it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Free AI: Google may use submitted product details, photos and responses to improve its services, including human review. Do not include names, phone numbers, customer data, people’s faces or confidential information. Your saved shop contact details are not sent automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = safeInputConfirmed, onCheckedChange = { safeInputConfirmed = it }, enabled = !busy)
+                        Text("I confirm this brief and photo contain only non-personal, non-confidential product information.", style = MaterialTheme.typography.bodySmall)
+                    }
                     Button(
                         onClick = {
+                            safeInputConfirmed = false
                             viewModel.generateCampaign(
                                 brief = briefText,
                                 confirmedOffer = confirmedOffer,
@@ -349,7 +357,7 @@ fun StudioScreen(
                                 tone = selectedTone
                             )
                         },
-                        enabled = !busy && selectedPlatforms.isNotEmpty(),
+                        enabled = !busy && selectedPlatforms.isNotEmpty() && safeInputConfirmed,
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .fillMaxWidth()

@@ -8,7 +8,7 @@
 6. CI-generated debug signing keys may vary between runs. If Android refuses to update a prior preview due to a signature mismatch, uninstall the old preview (after saving anything needed) before installing the new one. The final signed app will have a separate ID and signing process.
 
 ## Live beta (after Firebase is connected)
-- Owner connects official Firebase tools or creates a project under their account; use a new project and the **default** Firestore database rather than the old AI Studio generated database ID.
+- Owner Firebase project `dukaanpost-f9f5f` is provisioned with the **default** Firestore database in Mumbai. Follow [live Firebase setup](LIVE_FIREBASE_SETUP.md).
 - Register Android identity **com.aistudio.dukaanpost.mkrtxz** (do not register the preview suffix), enable Google sign-in, configure the real debug/release/Play SHA fingerprints, obtain google-services.json. Keep it out of the public repo and configure the actual build securely. Deploy reviewed Firestore rules in locked/production mode. Verify both users and account deletion.
 - Use App Check debug token only in a controlled developer build; never share it or enable it in production. Register Play Integrity for the release app and test on real devices. Configure Firebase AI provider, quotas/limits and usage monitoring; defer paid Functions/Billing/AI until owner approves any billing account and budget. No automatic paid upgrades.
 - Verify owner support email (no address assumed), legal owner name, retention policy, deploy legal links and test against final APK. Play Console account is not yet available, so no Play listing, AAB upload, or closed test can be launched yet.
