@@ -19,3 +19,6 @@ Android-first AI marketing assistant for Indian retailers and wholesalers. The n
 
 ## Status
 Source implementation only until CI and physical-device tests pass. No Play Store launch, subscription, ads, full-motion AI video, automatic social publishing or external account deletion page is claimed. The user owns the project and monetization.
+
+### Owner launch and compliance (December 2026)
+The updated native Android home provides a simple campaign-first layout. AI campaign generation batches the requested channels, content reporting is stored with owner isolation, and the Plans screen is free by default. Optional debug-only billing verification requires an owner-configured Play test product and Firebase Functions. Read [Play compliance and integration setup](docs/PLAY_COMPLIANCE.md). Public policy/support pages under legal-site are templates gated on verified operator details; they are not yet deployed. No real payments or ads are enabled.

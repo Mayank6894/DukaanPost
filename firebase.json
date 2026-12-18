@@ -13,5 +13,28 @@
     "ui": {
       "enabled": false
     }
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "dukaanpost",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        ".env*.local"
+      ]
+    }
+  ],
+  "hosting": {
+    "public": "legal-public",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "predeploy": [
+      "node scripts/build-legal-site.js"
+    ]
   }
 }

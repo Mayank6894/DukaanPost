@@ -169,3 +169,7 @@ keystore.properties
 .env
 .env.*
 !.env.example
+
+# Owner-reviewed legal hosting configuration and generated files
+legal-site/config.json
+legal-public/
