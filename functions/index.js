@@ -5,7 +5,7 @@ const { GoogleAuth } = require("google-auth-library");
 const { PRODUCT, inspectTestSubscription } = require("./policy");
 const app = initializeApp();
 const PACKAGE = "com.aistudio.dukaanpost.mkrtxz";
-const DATABASE = process.env.DUKAANPOST_DATABASE_ID || "ai-studio-android-dukaanpo-c67344f4-f070-4758-90df-dfd8747eca48";
+const DATABASE = process.env.DUKAANPOST_DATABASE_ID || "(default)";
 
 // Explicit test-only switch. No real purchase is acknowledged and no paid access is granted.
 exports.verifyTestSubscription = onCall({ region: "asia-south1", enforceAppCheck: true, maxInstances: 2, timeoutSeconds: 30 }, async (request) => {

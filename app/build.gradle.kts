@@ -5,6 +5,8 @@ plugins {
     alias(libs.plugins.google.services)
 }
 
+val offlinePreview = providers.gradleProperty("dukaanpostOfflinePreview").orNull == "true"
+
 android {
     namespace = "com.example"
     compileSdk = 36
@@ -16,19 +18,27 @@ android {
         versionCode = 2
         versionName = "1.1"
         buildConfigField("Boolean", "BILLING_TEST_ENABLED", "false")
+        buildConfigField("Boolean", "OFFLINE_PREVIEW", "false")
     }
 
     // Release artifacts must be signed by the owner's upload key outside source control.
     // Debug uses Android Gradle Plugin's standard local debug keystore.
     buildTypes {
         debug {
-            buildConfigField("Boolean", "BILLING_TEST_ENABLED", (providers.gradleProperty("dukaanpostBillingTest").orNull == "true").toString())
+            if (offlinePreview) {
+                applicationIdSuffix = ".preview"
+                versionNameSuffix = "-preview"
+                buildConfigField("Boolean", "OFFLINE_PREVIEW", "true")
+            }
+            buildConfigField("Boolean", "BILLING_TEST_ENABLED", (!offlinePreview && providers.gradleProperty("dukaanpostBillingTest").orNull == "true").toString())
         }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
+
+    if (offlinePreview) sourceSets.getByName("debug").manifest.srcFile("src/preview/AndroidManifest.xml")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21

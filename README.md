@@ -22,3 +22,6 @@ Source implementation only until CI and physical-device tests pass. No Play Stor
 
 ### Owner launch and compliance (December 2026)
 The updated native Android home provides a simple campaign-first layout. AI campaign generation batches the requested channels, content reporting is stored with owner isolation, and the Plans screen is free by default. Optional debug-only billing verification requires an owner-configured Play test product and Firebase Functions. Read [Play compliance and integration setup](docs/PLAY_COMPLIANCE.md). Public policy/support pages under legal-site are templates gated on verified operator details; they are not yet deployed. No real payments or ads are enabled.
+
+### Android phone preview
+Download the distinct offline APK from the latest successful [Android and Firestore checks](https://github.com/Mayank6894/DukaanPost/actions/workflows/android-ci.yml) artifact (DukaanPost-Preview). See [phone preview and owner Firebase setup](docs/PHONE_PREVIEW.md). It is explicitly local-only and must not be published to Play.

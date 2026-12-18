@@ -1,0 +1,15 @@
+# Install DukaanPost on an Android phone (owner preview)
+
+1. Sign in with the repository owner's GitHub account.
+2. Visit https://github.com/Mayank6894/DukaanPost/actions/workflows/android-ci.yml and open the latest successful run on main.
+3. Under Artifacts, download **DukaanPost-Preview**. Extract the ZIP, check SHA256SUMS.txt against the APK if desired, and open DukaanPost-Preview.apk on Android 8 or newer. If Android requests permission to install from this source, allow it only for your trusted file manager and disable it again after installation. Do not bypass an explicit security warning.
+4. Open **DukaanPost Preview**; it is a distinct debug app ID ending in .preview. Try the first-run English/Hinglish guide, home, local shop setup, product brief/photo, deterministic sample caption, local save/delete, poster preview, and user-confirmed text sharing. Tap the help icon to repeat the tour.
+5. No live AI, sign-in, billing, cloud writes, automatic posting, or poster/video export in this preview. The build removes the Internet and billing permissions, disables Firebase startup and uses only the local fixture. Photo access is per-session; draft text and shop name are on that device. Uninstalling clears all preview data. Never upload this app to Play.
+6. CI-generated debug signing keys may vary between runs. If Android refuses to update a prior preview due to a signature mismatch, uninstall the old preview (after saving anything needed) before installing the new one. The final signed app will have a separate ID and signing process.
+
+## Live beta (after Firebase is connected)
+- Owner connects official Firebase tools or creates a project under their account; use a new project and the **default** Firestore database rather than the old AI Studio generated database ID.
+- Register Android identity **com.aistudio.dukaanpost.mkrtxz** (do not register the preview suffix), enable Google sign-in, configure the real debug/release/Play SHA fingerprints, obtain google-services.json. Keep it out of the public repo and configure the actual build securely. Deploy reviewed Firestore rules in locked/production mode. Verify both users and account deletion.
+- Use App Check debug token only in a controlled developer build; never share it or enable it in production. Register Play Integrity for the release app and test on real devices. Configure Firebase AI provider, quotas/limits and usage monitoring; defer paid Functions/Billing/AI until owner approves any billing account and budget. No automatic paid upgrades.
+- Verify owner support email (no address assumed), legal owner name, retention policy, deploy legal links and test against final APK. Play Console account is not yet available, so no Play listing, AAB upload, or closed test can be launched yet.
+- Recruit 15–20 consenting Android testers from existing wholesale/retail shop contacts, employees, friends, and family, preferably people who actually create marketing content. Personal Play accounts subject to the 12-tester continuous 14-day rule require real opted-in testers and feedback; the offline APK preview and sideloads do not count. No fake testers or accounts.

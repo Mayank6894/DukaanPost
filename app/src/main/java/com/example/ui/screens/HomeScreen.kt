@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.model.UiState
+import com.example.model.ShopProfile
+import com.example.model.MarketingPost
 import com.example.viewmodel.DukaanViewModel
 
 @Composable
@@ -35,6 +37,12 @@ fun HomeScreen(viewModel: DukaanViewModel, onCreate: () -> Unit, onPoster: () ->
     val shop = (profileState as? UiState.Success)?.data
     val posts = (postsState as? UiState.Success)?.data.orEmpty()
     val savedCount = if (postsState is UiState.Success) posts.size.toString() else "—"
+    HomeDashboard(shop, posts, savedCount, onCreate, onPoster, onSaved, onShop, onPlans)
+}
+
+@Composable
+fun HomeDashboard(shop: ShopProfile?, posts: List<MarketingPost>, savedCount: String,
+                  onCreate: () -> Unit, onPoster: () -> Unit, onSaved: () -> Unit, onShop: () -> Unit, onPlans: () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 660.dp).fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {

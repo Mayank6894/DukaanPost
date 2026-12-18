@@ -1,7 +1,7 @@
 {
   "firestore": [
     {
-      "database": "ai-studio-android-dukaanpo-c67344f4-f070-4758-90df-dfd8747eca48",
+      "database": "(default)",
       "rules": "firestore.rules"
     }
   ],

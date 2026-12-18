@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
+import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.rounded.TipsAndUpdates
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -50,9 +52,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -68,6 +74,8 @@ import com.example.ai.MarketingAiService
 import com.example.data.DukaanRepository
 import com.example.firebase.configureAppCheck
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.AppTourScreen
+import com.example.ui.screens.OfflinePreviewScreen
 import com.example.ui.screens.PlansScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.PosterScreen
@@ -121,7 +129,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         // Configure App Check with launch intent before any UI or Firebase operations
-        configureAppCheck(this, intent)
+        if (!BuildConfig.OFFLINE_PREVIEW) configureAppCheck(this, intent)
 
         enableEdgeToEdge()
         setContent {
@@ -130,7 +138,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    DukaanPostApp()
+                    DukaanPostEntry()
                 }
             }
         }
@@ -138,7 +146,33 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun DukaanPostApp() {
+private fun DukaanPostEntry() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("dukaanpost_onboarding", android.content.Context.MODE_PRIVATE) }
+    var hasSeen by rememberSaveable { mutableStateOf(prefs.getBoolean("tour_seen_v1", false)) }
+    var showTour by rememberSaveable { mutableStateOf(!hasSeen) }
+    fun finishTour() {
+        prefs.edit().putBoolean("tour_seen_v1", true).apply()
+        hasSeen = true
+        showTour = false
+    }
+    if (!hasSeen) {
+        AppTourScreen(onFinish = { finishTour() })
+    } else {
+        if (BuildConfig.OFFLINE_PREVIEW) OfflinePreviewScreen(onTour = { showTour = true })
+        else DukaanPostApp(onTour = { showTour = true })
+        if (showTour) {
+            Dialog(onDismissRequest = { finishTour() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    AppTourScreen(onFinish = { finishTour() }, embedded = true)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DukaanPostApp(onTour: () -> Unit) {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -154,14 +188,14 @@ fun DukaanPostApp() {
     } else {
         val uid = user.uid
         key(uid) {
-            AuthenticatedDukaanShell(currentUserId = uid)
+            AuthenticatedDukaanShell(currentUserId = uid, onTour = onTour)
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AuthenticatedDukaanShell(currentUserId: String) {
+private fun AuthenticatedDukaanShell(currentUserId: String, onTour: () -> Unit) {
     val dukaanViewModel: DukaanViewModel = viewModel(
         key = currentUserId,
         factory = viewModelFactory {
@@ -216,6 +250,11 @@ private fun AuthenticatedDukaanShell(currentUserId: String) {
                                 Image(painterResource(R.drawable.ic_dukaan_mark), null, Modifier.padding(4.dp).size(24.dp))
                             }
                             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = onTour) {
+                            Icon(Icons.Outlined.HelpOutline, contentDescription = "App tour")
                         }
                     },
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
