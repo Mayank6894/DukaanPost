@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Set to the owner-approved deployed HTTPS site before release. -->
-    <string name="legal_site_url" translatable="false"></string>
+    <!-- Owner-approved Firebase Hosting site; deployed and verified. -->
+    <string name="legal_site_url" translatable="false">https://dukaanpost-f9f5f.web.app</string>
     <string name="support_email" translatable="false">mayank.agarwal6894@gmail.com</string>
     <string name="app_name">DukaanPost</string>
     <string name="tagline">One Input. All Platforms.</string>
