@@ -13,13 +13,17 @@ android {
         applicationId = "com.aistudio.dukaanpost.mkrtxz"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
+        buildConfigField("Boolean", "BILLING_TEST_ENABLED", "false")
     }
 
     // Release artifacts must be signed by the owner's upload key outside source control.
     // Debug uses Android Gradle Plugin's standard local debug keystore.
     buildTypes {
+        debug {
+            buildConfigField("Boolean", "BILLING_TEST_ENABLED", (providers.gradleProperty("dukaanpostBillingTest").orNull == "true").toString())
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -60,7 +64,9 @@ dependencies {
 
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.ai)
-    implementation(libs.firebase.appcheck.recaptcha)
+    implementation("com.google.firebase:firebase-appcheck-playintegrity")
+    implementation("com.google.firebase:firebase-functions")
+    implementation("com.android.billingclient:billing:8.3.0")
     implementation(libs.firebase.appcheck.debug)
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.auth)

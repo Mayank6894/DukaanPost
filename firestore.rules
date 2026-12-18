@@ -141,6 +141,25 @@ service cloud.firestore {
 
       allow delete: if isOwner(userId) && isValidId(postId);
     }
+    match /users/{userId}/reports/{reportId} {
+      allow get, list, delete: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(reportId) &&
+        incoming().keys().hasOnly(['userId','platform','reason','generatedText','createdAt']) &&
+        incoming().keys().hasAll(['userId','platform','reason','generatedText','createdAt']) &&
+        incoming().userId == request.auth.uid &&
+        incoming().platform in ['WHATSAPP','INSTAGRAM','YOUTUBE','FACEBOOK','GOOGLE_BUSINESS','SMS_FLYER'] &&
+        incoming().reason in ['Harmful or offensive','Misleading or incorrect','Copyright or impersonation','Other safety concern'] &&
+        incoming().generatedText is string && incoming().generatedText.size() > 0 &&
+        incoming().generatedText.size() <= 2500 && incoming().createdAt == request.time;
+      allow update: if false;
+    }
+
+    // Only the trusted billing backend may write entitlements. No client can grant itself Pro.
+    match /users/{userId}/billing/{recordId} {
+      allow get: if isOwner(userId) && recordId == 'entitlement';
+      allow delete: if isOwner(userId) && recordId == 'entitlement';
+      allow list, create, update: if false;
+    }
   }
 }
 

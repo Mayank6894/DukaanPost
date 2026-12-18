@@ -93,7 +93,7 @@ fun ShopProfileScreen(
             title = { Text(if (deletingAccount) "Deleting account…" else "Permanently delete account?") },
             text = {
                 Text(if (deletingAccount) "Keep the app open. Your Google account confirmation and network connection are required."
-                    else "Your saved campaigns, shop profile and app account will be deleted. Exports you already shared or downloaded are not removed. This cannot be undone.")
+                    else "Your saved campaigns, shop profile, submitted reports and app account will be deleted. Exports you already shared or downloaded are not removed. This cannot be undone.")
             },
             confirmButton = {
                 if (!deletingAccount) TextButton(onClick = {
@@ -398,6 +398,8 @@ fun ShopProfileScreen(
                 }
             }
 
+            Text("Account & privacy", style = MaterialTheme.typography.titleLarge)
+            LegalInfoLinks()
             deleteError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             TextButton(onClick = { confirmAccountDelete = true }, enabled = !deletingAccount) {
                 Text("Delete my DukaanPost account", color = MaterialTheme.colorScheme.error)

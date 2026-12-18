@@ -3,12 +3,12 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // DukaanPost electric indigo and teal; legacy variable names retain theme compatibility.
-val TerracottaPrimary = Color(0xFF5145D9)
+val TerracottaPrimary = Color(0xFF5B36D6)
 val TerracottaDark = Color(0xFF35309F)
 val TerracottaContainer = Color(0xFFE6E3FF)
 val OnTerracottaContainer = Color(0xFF1B155C)
 
-val SaffronSecondary = Color(0xFF007B72)
+val SaffronSecondary = Color(0xFF007E79)
 val SaffronContainer = Color(0xFFBFF5E9)
 val OnSaffronContainer = Color(0xFF003B36)
 

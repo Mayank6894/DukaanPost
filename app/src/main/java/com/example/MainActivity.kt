@@ -4,6 +4,13 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -60,6 +67,8 @@ import androidx.navigation.compose.rememberNavController
 import com.example.ai.MarketingAiService
 import com.example.data.DukaanRepository
 import com.example.firebase.configureAppCheck
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.PlansScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.PosterScreen
 import com.example.ui.screens.SavedPostsScreen
@@ -72,6 +81,12 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.serialization.Serializable
+
+@Serializable
+data object HomeRoute
+
+@Serializable
+data object PlansRoute
 
 @Serializable
 data object StudioRoute
@@ -94,6 +109,7 @@ private data class NavTab<T : Any>(
 )
 
 private val NAV_TABS = listOf(
+    NavTab(HomeRoute, R.string.nav_home, Icons.Rounded.Home, Icons.Outlined.Home, "nav_home"),
     NavTab(StudioRoute, R.string.nav_studio, Icons.Rounded.TipsAndUpdates, Icons.Outlined.TipsAndUpdates, "nav_studio"),
     NavTab(PosterRoute, R.string.nav_poster, Icons.Rounded.Brush, Icons.Outlined.Brush, "nav_poster"),
     NavTab(SavedRoute, R.string.nav_saved, Icons.Rounded.Bookmarks, Icons.Outlined.Bookmarks, "nav_saved"),
@@ -195,10 +211,12 @@ private fun AuthenticatedDukaanShell(currentUserId: String) {
             topBar = {
                 CenterAlignedTopAppBar(
                     title = {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.titleLarge
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(color = MaterialTheme.colorScheme.primary, shape = androidx.compose.foundation.shape.RoundedCornerShape(9.dp)) {
+                                Image(painterResource(R.drawable.ic_dukaan_mark), null, Modifier.padding(4.dp).size(24.dp))
+                            }
+                            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+                        }
                     },
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background
@@ -256,9 +274,20 @@ private fun AuthenticatedDukaanShell(currentUserId: String) {
 
                 NavHost(
                     navController = navController,
-                    startDestination = StudioRoute,
+                    startDestination = HomeRoute,
                     modifier = Modifier.weight(1f)
                 ) {
+                    composable<HomeRoute> {
+                        HomeScreen(dukaanViewModel,
+                            onCreate = { navigateTopLevel(StudioRoute) },
+                            onPoster = { navigateTopLevel(PosterRoute) },
+                            onSaved = { navigateTopLevel(SavedRoute) },
+                            onShop = { navigateTopLevel(ShopRoute) },
+                            onPlans = { navController.navigate(PlansRoute) })
+                    }
+                    composable<PlansRoute> {
+                        PlansScreen(currentUserId, onBack = { navController.popBackStack() })
+                    }
                     composable<StudioRoute> {
                         StudioScreen(
                             viewModel = dukaanViewModel,

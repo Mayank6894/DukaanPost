@@ -50,7 +50,7 @@ class DukaanRepository(
         val uid = requireUserId()
         check(uid == expectedUserId) { "Signed-in user mismatch" }
         val owner = db.collection("users").document(uid)
-        for (collection in listOf("posts", "shops")) {
+        for (collection in listOf("posts", "shops", "reports")) {
             while (true) {
                 check(requireUserId() == uid)
                 val page = owner.collection(collection).limit(200).get(com.google.firebase.firestore.Source.SERVER).await()
@@ -60,6 +60,16 @@ class DukaanRepository(
                 batch.commit().await()
             }
         }
+        owner.collection("billing").document("entitlement").delete().await()
+    }
+
+    // The operator reviews reports through restricted Firebase console access; no photo is uploaded.
+    suspend fun submitContentReport(platform: String, reason: String, text: String) {
+        val uid = requireUserId()
+        db.collection("users").document(uid).collection("reports").document().set(mapOf(
+            "userId" to uid, "platform" to platform, "reason" to reason,
+            "generatedText" to text.trim().take(2500), "createdAt" to FieldValue.serverTimestamp()
+        )).await()
     }
 
     fun observeShopProfile(userId: String): Flow<ShopProfile?> = flow {

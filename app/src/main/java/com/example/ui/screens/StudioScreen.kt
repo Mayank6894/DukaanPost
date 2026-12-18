@@ -173,201 +173,8 @@ fun StudioScreen(
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Shop Banner Card
-            ElevatedCard(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_dukaan_hero),
-                        contentDescription = "Storefront banner",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(108.dp),
-                        contentScale = ContentScale.Crop
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(108.dp)
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(
-                                        androidx.compose.ui.graphics.Color(0xFF17234A).copy(alpha = 0.92f),
-                                        androidx.compose.ui.graphics.Color(0xFF17234A).copy(alpha = 0.70f)
-                                    )
-                                )
-                            )
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp)
-                            .align(Alignment.CenterStart),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = shopProfile?.shopName?.ifBlank { null } ?: "Set Up Your Dukaan",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = androidx.compose.ui.graphics.Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (shopProfile != null) {
-                                    listOf(shopProfile.category, shopProfile.city)
-                                        .filter { it.isNotBlank() }
-                                        .joinToString(" • ")
-                                } else {
-                                    "Add your shop name & tone for tailored posts"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        FilledTonalButton(
-                            onClick = onOpenShopProfile,
-                            modifier = Modifier.testTag("setup_shop_cta")
-                        ) {
-                            Icon(
-                                Icons.Rounded.Storefront,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (shopProfile == null) "Setup" else "Edit")
-                        }
-                    }
-                }
-            }
-
-            // Quick AI Campaign Ideas Strip
-            ElevatedCard(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.TipsAndUpdates,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary
-                            )
-                            Text(
-                                text = "Need inspiration?",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        }
-                        TextButton(
-                            onClick = { viewModel.sparkWeeklyIdeas() },
-                            enabled = ideasState !is UiState.Loading,
-                            modifier = Modifier.testTag("spark_ideas_button")
-                        ) {
-                            if (ideasState is UiState.Loading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                            }
-                            Text("Spark 3 Ideas")
-                        }
-                    }
-
-                    when (val state = ideasState) {
-                        is UiState.Error -> {
-                            Text(
-                                text = state.message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-                        is UiState.Success -> {
-                            if (state.data.isEmpty()) {
-                                Text(
-                                    text = "Tap 'Spark 3 Ideas' to get tailored promos for your store category.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            } else {
-                                Row(
-                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    state.data.forEach { idea ->
-                                        OutlinedCard(
-                                            shape = RoundedCornerShape(16.dp),
-                                            modifier = Modifier
-                                                .width(220.dp)
-                                                .clickable {
-                                                    briefText = idea.promptSummary
-                                                    confirmedOffer = ""
-                                                    selectedMask = 1 shl idea.platform.ordinal
-                                                    selectedCampaign = idea.campaignType
-                                                }
-                                        ) {
-                                            Column(
-                                                modifier = Modifier.padding(12.dp),
-                                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                Text(
-                                                    text = "${idea.platform.label} • ${idea.campaignType.label}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.primary
-                                                )
-                                                Text(
-                                                    text = idea.title,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = idea.promptSummary,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        UiState.Loading -> {
-                            Text(
-                                text = "Brainstorming local promos…",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
+            Text("Create campaign", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text("Add a product photo or describe your offer. Choose where you want to share.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // Main Campaign Generator Card
             ElevatedCard(
                 shape = RoundedCornerShape(22.dp),
@@ -381,13 +188,13 @@ fun StudioScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Text(
-                        text = "Create once. Reach everywhere.",
+                        text = "Product details",
                         style = MaterialTheme.typography.titleLarge
                     )
 
                     OutlinedTextField(
                         value = briefText,
-                        onValueChange = { briefText = it },
+                        onValueChange = { briefText = it.take(1500) },
                         label = { Text("What are you promoting today?") },
                         placeholder = { Text("Product, price, confirmed offer, stock or expiry (optional)") },
                         minLines = 3,
@@ -461,10 +268,16 @@ fun StudioScreen(
                     }
 
                     Text(
-                        text = "Choose platforms (select more than one)",
+                        text = "Where do you want to share?",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("${selectedPlatforms.size} selected", style = MaterialTheme.typography.labelMedium)
+                        TextButton(onClick = { selectedMask = if (selectedPlatforms.size == MarketingPlatform.entries.size) 0 else (1 shl MarketingPlatform.entries.size) - 1 }, enabled = !busy) {
+                            Text(if (selectedPlatforms.size == MarketingPlatform.entries.size) "Clear all" else "Select all")
+                        }
+                    }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         MarketingPlatform.entries.forEach { platform ->
                             FilterChip(
@@ -570,7 +383,7 @@ fun StudioScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Generate ${selectedPlatforms.size} campaign(s)",
+                                    text = "Generate ${selectedPlatforms.size} campaign${if (selectedPlatforms.size == 1) "" else "s"}",
                                     style = MaterialTheme.typography.titleMedium
                                 )
                             }
@@ -635,6 +448,7 @@ fun StudioScreen(
                                 )
                             }
                         }
+                        ReportAiContent { reason -> viewModel.reportAiContent(successDraft, reason) }
                         Text("Review all prices, offers and details before sharing.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -791,6 +605,127 @@ fun StudioScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Share")
                             }
+                        }
+                    }
+                }
+            }
+
+            // Quick AI Campaign Ideas Strip
+            ElevatedCard(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.TipsAndUpdates,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary
+                            )
+                            Text(
+                                text = "Need inspiration?",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                        TextButton(
+                            onClick = { viewModel.sparkWeeklyIdeas() },
+                            enabled = ideasState !is UiState.Loading,
+                            modifier = Modifier.testTag("spark_ideas_button")
+                        ) {
+                            if (ideasState is UiState.Loading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                            Text("Spark 3 Ideas")
+                        }
+                    }
+
+                    when (val state = ideasState) {
+                        is UiState.Error -> {
+                            Text(
+                                text = state.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        is UiState.Success -> {
+                            if (state.data.isEmpty()) {
+                                Text(
+                                    text = "Tap 'Spark 3 Ideas' to get tailored promos for your store category.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    state.data.forEach { idea ->
+                                        OutlinedCard(
+                                            shape = RoundedCornerShape(16.dp),
+                                            modifier = Modifier
+                                                .width(220.dp)
+                                                .clickable {
+                                                    briefText = idea.promptSummary
+                                                    confirmedOffer = ""
+                                                    selectedMask = 1 shl idea.platform.ordinal
+                                                    selectedCampaign = idea.campaignType
+                                                }
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Text(
+                                                    text = "${idea.platform.label} • ${idea.campaignType.label}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                                Text(
+                                                    text = idea.title,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = idea.promptSummary,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                ReportAiContent { reason ->
+                                                    viewModel.reportIdea(idea, reason)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        UiState.Loading -> {
+                            Text(
+                                text = "Brainstorming local promos…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }

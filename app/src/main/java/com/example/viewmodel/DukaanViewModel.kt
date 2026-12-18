@@ -143,6 +143,10 @@ class DukaanViewModel(
             _generationState.value = AiGenState.Error("Select at least one platform.")
             return
         }
+        if (brief.length > 1500) {
+            _generationState.value = AiGenState.Error("Keep product details to 1,500 characters.")
+            return
+        }
         if (brief.isBlank() && _attachedBitmap.value == null) {
             _generationState.value = AiGenState.Error("Enter an offer or attach a product photo first.")
             return
@@ -157,40 +161,33 @@ class DukaanViewModel(
         generatedPhoto = photo
         editingGenerated = true
         viewModelScope.launch {
-            val failed = mutableListOf<String>()
-            for (platform in platforms.distinct()) {
-                _generationState.value = AiGenState.Loading
-                _generationNote.value = "Creating ${platform.label} (${_drafts.value.size + failed.size + 1}/${platforms.distinct().size})"
-                try {
-                    val draft = aiService.generateCampaign(
+            _generationNote.value = "Creating ${platforms.distinct().size} selected campaign drafts together…"
+            try {
+                val result = aiService.generateCampaigns(
                     brief = listOf(brief, confirmedOffer.takeIf { it.isNotBlank() }?.let { "Confirmed offer (use exactly): $it" }.orEmpty()).filter { it.isNotBlank() }.joinToString("\n"),
-                    shopProfile = profile,
-                    platform = platform,
-                    campaignType = campaignType,
-                    language = language,
-                    tone = tone,
-                    productBitmap = photo,
-                    onStreamProgress = { chars ->
-                        _generationState.value = AiGenState.Streaming(chars)
-                    }
+                    shopProfile = profile, platforms = platforms,
+                    campaignType = campaignType, language = language, tone = tone, productBitmap = photo,
+                    onStreamProgress = { chars -> _generationState.value = AiGenState.Streaming(chars) }
                 )
-                    _drafts.value = _drafts.value + draft.copy(offerBadge = confirmedOffer.trim().take(30))
-                } catch (e: TimeoutCancellationException) {
-                    failed += platform.label
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.e(TAG, "Campaign generation failed for ${platform.name}", e)
-                    failed += platform.label
+                _drafts.value = result.map { it.copy(offerBadge = confirmedOffer.trim().take(30)) }
+                val first = _drafts.value.firstOrNull()
+                if (first == null) {
+                    _generationState.value = AiGenState.Error("No suitable campaign was returned. Try a clear, lawful product brief.")
+                    _generationNote.value = ""
+                } else {
+                    selectGeneratedDraft(first.platform)
+                    val missing = platforms.distinct().filter { platform -> result.none { it.platform == platform } }
+                    _generationNote.value = if (missing.isEmpty()) "" else "Not generated: ${missing.joinToString { it.label }}. Other drafts are ready."
                 }
-            }
-            val first = _drafts.value.firstOrNull()
-            if (first == null) {
+            } catch (e: TimeoutCancellationException) {
+                _generationState.value = AiGenState.Error("Generation timed out. Try fewer platforms or retry.")
                 _generationNote.value = ""
-                _generationState.value = AiGenState.Error("Could not generate any selected campaign. Check your connection and retry.")
-            } else {
-                selectGeneratedDraft(first.platform)
-                _generationNote.value = if (failed.isEmpty()) "" else "Could not create: ${failed.joinToString()}. Other drafts are ready."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Campaign batch failed", e)
+                _generationState.value = AiGenState.Error("Could not generate campaigns. Check your connection and try again.")
+                _generationNote.value = ""
             }
         }
     }
@@ -341,6 +338,25 @@ class DukaanViewModel(
         _attachedBitmap.value = null
         generatedPhoto = null
         _generationState.value = AiGenState.Idle
+    }
+
+    suspend fun reportAiContent(draft: GeneratedCampaignDraft, reason: String): Boolean =
+        submitReport(draft.platform.name, reason, listOf(draft.title, draft.caption, draft.callToAction).joinToString("\n"))
+
+    suspend fun reportIdea(idea: CampaignIdea, reason: String): Boolean =
+        submitReport(idea.platform.name, reason, idea.title + "\n" + idea.promptSummary)
+
+    private suspend fun submitReport(platform: String, reason: String, text: String): Boolean {
+        return try {
+            repository.submitContentReport(platform, reason, text)
+            _actionMessage.emit("Report sent for review. Thank you.")
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _actionMessage.emit("Report could not be sent. Please try again.")
+            false
+        }
     }
 
     fun notifyMessage(message: String) {

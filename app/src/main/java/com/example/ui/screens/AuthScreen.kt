@@ -191,34 +191,6 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AssistChip(
-                        onClick = {},
-                        label = { Text("WhatsApp & IG Copy") },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Rounded.Campaign,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    )
-                    AssistChip(
-                        onClick = {},
-                        label = { Text("Photo-to-Post AI") },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Rounded.PhotoCamera,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    )
-                }
-
                 Spacer(modifier = Modifier.height(24.dp))
 
                 if (errorMessage != null) {
@@ -290,6 +262,8 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         )
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                LegalInfoLinks()
             }
         }
     }

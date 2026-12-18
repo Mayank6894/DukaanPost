@@ -196,3 +196,26 @@ test("YouTube Shorts draft is allowed but non-string hashtags are rejected", asy
   await assertSucceeds(posts.doc("shorts").set(payload));
   await assertFails(posts.doc("bad_tags").set({ ...payload, hashtags: ["#Valid", 42] }));
 });
+
+test("AI reports are private, validated and deletable; entitlements are server-written only", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bob = testEnv.authenticatedContext(BOB_UID).firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const report = (db, uid) => db.collection("users").doc(uid).collection("reports").doc("r1");
+  const firebase = require("firebase/compat/app");
+  require("firebase/compat/firestore");
+  const payload = {userId: ALICE_UID, platform:"INSTAGRAM", reason:"Misleading or incorrect", generatedText:"incorrect discount", createdAt: firebase.firestore.FieldValue.serverTimestamp()};
+  await assertFails(report(guest, ALICE_UID).set(payload));
+  await assertFails(report(bob, ALICE_UID).set(payload));
+  await assertSucceeds(report(alice, ALICE_UID).set(payload));
+  await assertFails(report(alice, ALICE_UID).update({reason:"Other safety concern"}));
+  await assertFails(report(bob, ALICE_UID).get());
+  await assertSucceeds(report(alice, ALICE_UID).delete());
+  const billing = alice.collection("users").doc(ALICE_UID).collection("billing").doc("entitlement");
+  await assertFails(billing.set({active:true}));
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(ALICE_UID).collection("billing").doc("entitlement").set({active:true});
+  });
+  await assertSucceeds(billing.get());
+  await assertFails(bob.collection("users").doc(ALICE_UID).collection("billing").doc("entitlement").get());
+});

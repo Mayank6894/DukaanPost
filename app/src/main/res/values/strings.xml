@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Set to the owner-approved deployed HTTPS site before release. -->
+    <string name="legal_site_url" translatable="false"></string>
     <string name="app_name">DukaanPost</string>
     <string name="tagline">One Input. All Platforms.</string>
     <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="nav_home">Home</string>
     <string name="nav_studio">Create</string>
     <string name="nav_poster">Poster</string>
     <string name="nav_saved">Saved</string>

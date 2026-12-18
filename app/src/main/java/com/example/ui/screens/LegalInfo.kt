@@ -1,0 +1,54 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.example.R
+
+@Composable
+fun LegalInfoLinks() {
+    var open by remember { mutableStateOf<String?>(null) }
+    val portal = stringResource(R.string.legal_site_url).trimEnd('/')
+    val handler = LocalUriHandler.current
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        TextButton(onClick = { open = "Privacy policy" }) { Text("Privacy policy") }
+        TextButton(onClick = { open = "Terms of use" }) { Text("Terms") }
+        TextButton(onClick = { open = "Account & support" }) { Text("Help") }
+    }
+    open?.let { title ->
+        val details = when (title) {
+            "Privacy policy" -> """DukaanPost uses Google sign-in to identify your account. Your shop details, generated campaigns and submitted content reports are stored in your private cloud account. Only a photo you choose and the necessary product brief/shop details are sent to Google Firebase AI Logic for generation. Photos saved with campaigns remain on this device. Exports may be shared with other apps only when you choose. Please do not submit customer lists, personal identity documents, or payment details.
+
+We use account data to provide the app, secure access, save campaigns and review AI reports. We do not include an ad SDK or paid purchase flow in the free beta. AI output can contain mistakes; review it before posting.
+
+You can delete saved campaigns individually or request permanent deletion from My Shop. Files already exported outside DukaanPost and posts shared to third parties are under your control. See our published policy for contact, specific retention and processing details."""
+            "Terms of use" -> """Use DukaanPost for lawful business promotion. You must have rights to use uploaded photos, trademarks and content. Do not generate misleading, discriminatory, unlawful or harmful material. Verify prices, stock, delivery terms, claims and offers before sharing. Generated material is not guaranteed accurate or exclusive. Posting and any sales remain your responsibility.
+
+The free beta is provided for evaluation and may have usage limits or service interruptions. No subscriptions are charged in the beta. Report unsafe or incorrect AI results using Report AI content."""
+            else -> """In My Shop, you can delete your DukaanPost account after verifying your Google account. This removes cloud shop details, campaigns and reports, and local saved photos from this device. Downloaded files and posts already published elsewhere remain outside the app.
+
+If you cannot access the app, use the account deletion request page on our published support site. Do not send passwords, OTPs or API keys."""
+        }
+        AlertDialog(onDismissRequest = { open = null }, title = { Text(title) },
+            text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                Text(details, style = MaterialTheme.typography.bodyMedium)
+                if (portal.startsWith("https://")) {
+                    Spacer(Modifier.height(12.dp))
+                    TextButton(onClick = { handler.openUri(portal + when(title) {
+                        "Privacy policy" -> "/privacy.html"
+                        "Terms of use" -> "/terms.html"
+                        else -> "/delete-account.html"
+                    }) }) { Text("Open full published information") }
+                } else {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Beta: public support URL is not configured yet.", style = MaterialTheme.typography.bodySmall)
+                }
+            } }, confirmButton = { TextButton(onClick = { open = null }) { Text("Close") } })
+    }
+}
