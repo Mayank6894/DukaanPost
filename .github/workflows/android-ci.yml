@@ -8,7 +8,7 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -37,6 +37,8 @@ jobs:
           with open("app/google-services.json", "w") as f: json.dump(config, f)
           PY
       - run: bash gradlew --no-daemon :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
+      - name: Compile consent-gated AdMob demo only (no ad requests)
+        run: bash gradlew --no-daemon -PdukaanpostAdMobDemo=true :app:compileDebugKotlin :app:processDebugMainManifest
       - name: Build offline owner preview
         run: |
           python3 - <<'PY'

@@ -6,6 +6,9 @@ plugins {
 }
 
 val offlinePreview = providers.gradleProperty("dukaanpostOfflinePreview").orNull == "true"
+val adMobDemo = providers.gradleProperty("dukaanpostAdMobDemo").orNull == "true"
+val ownerTestKeystore = providers.gradleProperty("dukaanpostTestKeystore").orNull
+require(!offlinePreview || !adMobDemo) { "Offline preview must never include an ad SDK." }
 
 android {
     namespace = "com.example"
@@ -19,6 +22,16 @@ android {
         versionName = "1.1"
         buildConfigField("Boolean", "BILLING_TEST_ENABLED", "false")
         buildConfigField("Boolean", "OFFLINE_PREVIEW", "false")
+    }
+
+    // Force the exact owner-held debug-only signer in secure APK workflows.
+    signingConfigs.getByName("debug").apply {
+        if (ownerTestKeystore != null) {
+            storeFile = file(ownerTestKeystore)
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     // Release artifacts must be signed by the owner's upload key outside source control.
@@ -39,6 +52,13 @@ android {
     }
 
     if (offlinePreview) sourceSets.getByName("debug").manifest.srcFile("src/preview/AndroidManifest.xml")
+    sourceSets.getByName("release").kotlin.srcDir("src/noads/java")
+    if (adMobDemo) {
+        sourceSets.getByName("debug").kotlin.srcDir("src/adsdemo/java")
+        sourceSets.getByName("debug").manifest.srcFile("src/adsdemo/AndroidManifest.xml")
+    } else {
+        sourceSets.getByName("debug").kotlin.srcDir("src/noads/java")
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
@@ -77,11 +97,16 @@ dependencies {
     implementation("com.google.firebase:firebase-appcheck-playintegrity")
     implementation("com.google.firebase:firebase-functions")
     implementation("com.android.billingclient:billing:8.3.0")
-    implementation(libs.firebase.appcheck.debug)
+    debugImplementation(libs.firebase.appcheck.debug)
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.auth)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services)
     implementation(libs.googleid)
+    // Demo IDs only, opt-in build. No ad SDK in the normal beta or release.
+    if (adMobDemo) {
+        add("debugImplementation", "com.google.android.gms:play-services-ads:24.8.0")
+        add("debugImplementation", "com.google.android.ump:user-messaging-platform:4.0.0")
+    }
 }
 

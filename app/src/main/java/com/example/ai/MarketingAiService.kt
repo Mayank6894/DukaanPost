@@ -123,7 +123,7 @@ class MarketingAiService {
     }
 
     private val primaryCampaignModel by lazy {
-        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+        Firebase.ai(backend = GenerativeBackend.googleAI(), useLimitedUseAppCheckTokens = true).generativeModel(
             modelName = PRIMARY_MODEL,
             generationConfig = campaignConfig(ThinkingLevel.LOW),
             systemInstruction = systemPrompt
@@ -131,7 +131,7 @@ class MarketingAiService {
     }
 
     private val fallbackCampaignModel by lazy {
-        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+        Firebase.ai(backend = GenerativeBackend.googleAI(), useLimitedUseAppCheckTokens = true).generativeModel(
             modelName = FALLBACK_MODEL,
             generationConfig = campaignConfig(ThinkingLevel.MINIMAL),
             systemInstruction = systemPrompt
@@ -139,7 +139,7 @@ class MarketingAiService {
     }
 
     private val primaryIdeasModel by lazy {
-        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+        Firebase.ai(backend = GenerativeBackend.googleAI(), useLimitedUseAppCheckTokens = true).generativeModel(
             modelName = PRIMARY_MODEL,
             generationConfig = ideasConfig(ThinkingLevel.LOW),
             systemInstruction = systemPrompt
@@ -147,7 +147,7 @@ class MarketingAiService {
     }
 
     private val fallbackIdeasModel by lazy {
-        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+        Firebase.ai(backend = GenerativeBackend.googleAI(), useLimitedUseAppCheckTokens = true).generativeModel(
             modelName = FALLBACK_MODEL,
             generationConfig = ideasConfig(ThinkingLevel.MINIMAL),
             systemInstruction = systemPrompt

@@ -44,10 +44,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Assemble and verify actual Firebase-connected debug APK
         run: |
-          bash gradlew --no-daemon :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
+          bash gradlew --no-daemon -PdukaanpostTestKeystore="$HOME/.android/debug.keystore" :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
           APK=app/build/outputs/apk/debug/app-debug.apk
           APKANALYZER="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/apkanalyzer' -type f | sort -V | tail -1)"
           test "$("$APKANALYZER" manifest application-id "$APK")" = "com.aistudio.dukaanpost.mkrtxz"
+          SIGNER=$($ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs "$APK" | awk '/Signer #1 certificate SHA-1 digest:/{print $NF}')
+          EXPECTED=$(keytool -J-Duser.language=en -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | awk '/SHA1:/{print $2; exit}' | tr -d ':' | tr 'A-F' 'a-f')
+          test "$SIGNER" = "$EXPECTED"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK"
           mkdir -p live-output
           cp "$APK" live-output/DukaanPost-Live-Test.apk

@@ -118,6 +118,8 @@ fun PlansScreen(userId: String, onBack: () -> Unit) {
                 }
             }
         }
+        OwnerAppCheckPanel()
+        OwnerAdMobPanel()
         LegalInfoLinks()
     }
 }
