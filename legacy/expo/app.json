@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "DukaanPost",
+    "slug": "dukaanpost",
+    "scheme": "dukaanpost",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "plugins": ["expo-router", "expo-image-picker"],
+    "android": {
+      "package": "com.mayank6894.dukaanpost",
+      "adaptiveIcon": { "backgroundColor": "#101827" }
+    },
+    "ios": { "bundleIdentifier": "com.mayank6894.dukaanpost" },
+    "experiments": { "typedRoutes": true }
+  }
+}
