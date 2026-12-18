@@ -14,7 +14,7 @@ Goal: a lean Android internal testing launch in December; public Play Store prod
 - Install debug build on a real Android 26+ device and test Google auth both fresh and returning users, with correctly configured App Check.
 - Test AI for Hindi/English/Hinglish, all platforms, partial failure, photo-only, inaccurate model output corrections, exact merchant offer, all poster sizes, long names/phone/Devanagari, save/reopen/delete, PNG export and MP4 playback/sharing in actual receiving apps. Test on at least an older low-memory and a current device.
 - Run rules emulator suite and verify cross-account isolation; deploy reviewed rules to the named project.
-- Test photo-only local persistence, logout/login and account deletion. Implement in-app deletion and external request page before public release.
+- Test photo-only local persistence, logout/login and account deletion. In-app deletion with fresh Google confirmation is implemented but untested; implement the external request page before public release.
 - Owner to supply Firebase configuration, verified Play Console account, release/upload keystore, signing fingerprints, privacy policy and support contact. Keep credentials and owner account private; never commit signing passwords.
 - Prepare Play Store listing assets (icon, feature graphic, screenshots, accurate description), Data Safety, ads declaration and content rating.
 - Ensure backend cost alerts, appropriate rate/usage controls and Firebase App Check before opening access to unknown users.

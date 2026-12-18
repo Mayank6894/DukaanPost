@@ -159,3 +159,21 @@ fun signOut(
         }
     }
 }
+
+
+
+/** Requires an explicit Google account confirmation before destructive account operations. */
+suspend fun reauthenticateCurrentGoogleUser(context: Context, credentialManager: CredentialManager) {
+    val user = Firebase.auth.currentUser ?: error("Sign in before deleting the account.")
+    val activity = context.findActivity() ?: error("Unable to open Google Sign-In.")
+    val clientId = context.getString(R.string.default_web_client_id)
+    val request = GetCredentialRequest.Builder()
+        .addCredentialOption(GetSignInWithGoogleOption.Builder(serverClientId = clientId).build())
+        .build()
+    val credential = credentialManager.getCredential(activity, request).credential
+    require(credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+        "Google account verification was not completed."
+    }
+    val token = GoogleIdTokenCredential.createFrom(credential.data).idToken
+    user.reauthenticate(GoogleAuthProvider.getCredential(token, null)).await()
+}

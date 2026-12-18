@@ -142,8 +142,13 @@ fun StudioScreen(
                         decoder.isMutableRequired = true
                     }
                 } else {
-                    @Suppress("DEPRECATION")
-                    MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
+                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+                    var sample = 1
+                    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
+                    context.contentResolver.openInputStream(uri)?.use {
+                        android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+                    }
                 }
             } catch (_: Exception) {
                 null
@@ -519,6 +524,7 @@ fun StudioScreen(
                         }
                     }
 
+                    Text("AI processes your brief and selected photo with Google Firebase AI. Nothing is published until you share it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(
                         onClick = {
                             viewModel.generateCampaign(

@@ -45,6 +45,23 @@ class DukaanRepository(
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
     }
 
+    /** Delete only the current user's known cloud data. Server reads avoid stale offline snapshots. */
+    suspend fun deleteOwnedAccountData(expectedUserId: String) {
+        val uid = requireUserId()
+        check(uid == expectedUserId) { "Signed-in user mismatch" }
+        val owner = db.collection("users").document(uid)
+        for (collection in listOf("posts", "shops")) {
+            while (true) {
+                check(requireUserId() == uid)
+                val page = owner.collection(collection).limit(200).get(com.google.firebase.firestore.Source.SERVER).await()
+                if (page.isEmpty) break
+                val batch = db.batch()
+                page.documents.forEach { batch.delete(it.reference) }
+                batch.commit().await()
+            }
+        }
+    }
+
     fun observeShopProfile(userId: String): Flow<ShopProfile?> = flow {
         val uid = requireUserId()
         check(uid == userId) { "Signed-in user mismatch" }

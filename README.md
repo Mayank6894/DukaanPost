@@ -8,7 +8,7 @@ Android-first AI marketing assistant for Indian retailers and wholesalers. The n
 - Edit posters and captions; square, feed and vertical PNG formats; exact export preview; device-generated silent seven-second vertical MP4 poster clip.
 - Share through Android's share chooser, export PNG to the selected location, create calendar posting reminders (user confirms timing). No automatic publishing is claimed.
 - Saved texts and shop profile in owner-scoped Firestore; saved product photos on this device, not synced. Free exports carry Made with DukaanPost; merchants must verify AI copy before publishing.
-- Google Sign-In, Firebase AI Logic, and Firestore access rules. A live Firebase project and App Check configuration are required.
+- Google Sign-In, in-app account deletion with fresh Google confirmation, Firebase AI Logic, and Firestore access rules. A live Firebase project and App Check configuration are required.
 
 ## Build and test
 1. Install Android SDK 36 and JDK 21, and use the checked-in Gradle wrapper.

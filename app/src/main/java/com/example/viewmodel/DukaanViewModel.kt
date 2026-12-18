@@ -328,6 +328,21 @@ class DukaanViewModel(
         }
     }
 
+    suspend fun deleteOwnedAccountData() {
+        check(!_isSavingPost.value && !_isSavingProfile.value && _generationState.value !is AiGenState.Loading && _generationState.value !is AiGenState.Streaming) { "Wait for your current task to finish." }
+        repository.deleteOwnedAccountData(currentUserId)
+        withContext(Dispatchers.IO) {
+            val directory = File(appContext.filesDir, "campaign_photos/$currentUserId")
+            check(!directory.exists() || directory.deleteRecursively()) { "Could not remove local saved photos." }
+        }
+        _drafts.value = emptyList()
+        _selectedDraft.value = null
+        _draftBitmap.value = null
+        _attachedBitmap.value = null
+        generatedPhoto = null
+        _generationState.value = AiGenState.Idle
+    }
+
     fun notifyMessage(message: String) {
         viewModelScope.launch {
             _actionMessage.emit(message)

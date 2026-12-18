@@ -66,23 +66,11 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var isSigningIn by remember { mutableStateOf(false) }
-    var isCheckingSilent by remember { mutableStateOf(true) }
+    var isCheckingSilent by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = {
-                isCheckingSilent = false
-                onAuthSuccess()
-            },
-            onUnauthenticated = {
-                isCheckingSilent = false
-            },
-            scope = scope
-        )
-    }
+    // Firebase restores an existing session itself. Signed-out users must explicitly sign in,
+    // preventing silent recreation of a just-deleted account.
 
     Scaffold { innerPadding ->
         Box(

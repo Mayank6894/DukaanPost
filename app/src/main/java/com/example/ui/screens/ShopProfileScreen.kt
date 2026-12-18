@@ -23,7 +23,14 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
+import androidx.credentials.ClearCredentialStateRequest
+import com.example.auth.reauthenticateCurrentGoogleUser
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.tasks.await
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
@@ -77,6 +84,44 @@ fun ShopProfileScreen(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val user = Firebase.auth.currentUser
+    var confirmAccountDelete by rememberSaveable { mutableStateOf(false) }
+    var deletingAccount by remember { mutableStateOf(false) }
+    var deleteError by remember { mutableStateOf<String?>(null) }
+    if (confirmAccountDelete || deletingAccount) {
+        AlertDialog(
+            onDismissRequest = { if (!deletingAccount) confirmAccountDelete = false },
+            title = { Text(if (deletingAccount) "Deleting account…" else "Permanently delete account?") },
+            text = {
+                Text(if (deletingAccount) "Keep the app open. Your Google account confirmation and network connection are required."
+                    else "Your saved campaigns, shop profile and app account will be deleted. Exports you already shared or downloaded are not removed. This cannot be undone.")
+            },
+            confirmButton = {
+                if (!deletingAccount) TextButton(onClick = {
+                    deletingAccount = true
+                    deleteError = null
+                    scope.launch {
+                        try {
+                            val deletingUser = Firebase.auth.currentUser ?: error("Sign in first.")
+                            reauthenticateCurrentGoogleUser(context, credentialManager)
+                            viewModel.deleteOwnedAccountData()
+                            runCatching { credentialManager.clearCredentialState(ClearCredentialStateRequest()) }
+                            deletingUser.delete().await()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            deleteError = "Account deletion did not finish. Some data may have been removed. Sign in and retry."
+                        } finally {
+                            deletingAccount = false
+                            confirmAccountDelete = false
+                        }
+                    }
+                }) { Text("Verify and delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                if (!deletingAccount) TextButton(onClick = { confirmAccountDelete = false }) { Text("Cancel") }
+            }
+        )
+    }
 
     val shopState by viewModel.shopProfileState.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSavingProfile.collectAsStateWithLifecycle()
@@ -353,7 +398,13 @@ fun ShopProfileScreen(
                 }
             }
 
+            deleteError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            TextButton(onClick = { confirmAccountDelete = true }, enabled = !deletingAccount) {
+                Text("Delete my DukaanPost account", color = MaterialTheme.colorScheme.error)
+            }
+            Text("Your selected product photo and brief are processed by Google Firebase AI when you generate a campaign. Saved copy and shop details are stored in Firestore. Photos saved with campaigns stay on this device.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
+
