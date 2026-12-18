@@ -25,3 +25,6 @@ The updated native Android home provides a simple campaign-first layout. AI camp
 
 ### Android phone preview
 Download the distinct offline APK from the latest successful [Android and Firestore checks](https://github.com/Mayank6894/DukaanPost/actions/workflows/android-ci.yml) artifact (DukaanPost-Preview). See [phone preview and owner Firebase setup](docs/PHONE_PREVIEW.md). It is explicitly local-only and must not be published to Play.
+
+### Approved brand
+H-1 is the selected storefront/send mark: Midnight Navy #12233B, Champagne Gold #D5B675 and Warm Ivory #FAF5E9. The native Android icon, light/dark theme, onboarding, home and preview use this palette. The legal website templates match it. Support: mayank.agarwal6894@gmail.com (owner-confirmed); public policy deployment still requires verified processing/retention and effective date.

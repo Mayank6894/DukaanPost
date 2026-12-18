@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -22,7 +23,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import com.example.R
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.model.MarketingPlatform
@@ -73,6 +76,8 @@ fun OfflinePreviewScreen(onTour: () -> Unit) {
     }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.ic_dukaan_mark), "DukaanPost logo", Modifier.size(34.dp))
+                Spacer(Modifier.width(10.dp))
                 Text("DukaanPost", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 IconButton(onClick = onTour) { Icon(Icons.Outlined.HelpOutline, "App tour") }
             }
@@ -109,11 +114,11 @@ fun OfflinePreviewScreen(onTour: () -> Unit) {
                     "Poster" -> {
                         Text("Poster preview", style = MaterialTheme.typography.headlineSmall)
                         Text("Local visual sample. Export tools require the full app.")
-                        Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF182F70), Color(0xFF573AC7))), RoundedCornerShape(24.dp)).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF12233B), Color(0xFF294A65))), RoundedCornerShape(24.dp)).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(shop, style = MaterialTheme.typography.titleLarge, color = Color.White)
                             photo?.let { AsyncImage(it, "Selected product", modifier = Modifier.fillMaxWidth().height(180.dp), contentScale = ContentScale.Fit) }
                             Text(brief.ifBlank { "Your next big offer" }, color = Color.White, style = MaterialTheme.typography.headlineMedium)
-                            Text("Visit or message us for details", color = Color(0xFF7BF3D9))
+                            Text("Visit or message us for details", color = Color(0xFFD5B675))
                             Text("Created with DukaanPost • preview", color = Color.White, style = MaterialTheme.typography.labelSmall)
                         }
                         OutlinedButton(onClick = { tab = "Create" }) { Text("Edit campaign") }

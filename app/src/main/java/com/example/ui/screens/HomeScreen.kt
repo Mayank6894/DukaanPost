@@ -61,18 +61,18 @@ fun HomeDashboard(shop: ShopProfile?, posts: List<MarketingPost>, savedCount: St
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))) {
                 Image(painterResource(R.drawable.img_dukaan_hero), null,
                     Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color(0xFF171C54), Color(0xFF3520AB).copy(alpha = .86f), Color(0xFF253D7F).copy(alpha = .46f)))))
+                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color(0xFF12233B), Color(0xFF1C3652).copy(alpha = .86f), Color(0xFF2D5267).copy(alpha = .46f)))))
                 Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Surface(color = Color.White.copy(alpha = .16f), shape = RoundedCornerShape(10.dp)) {
                         Row(Modifier.padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp), tint = Color(0xFF79F2E4))
-                            Spacer(Modifier.width(6.dp)); Text("AI marketing studio", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                            Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp), tint = Color(0xFFD5B675))
+                            Spacer(Modifier.width(6.dp)); Text("Marketing studio", color = Color.White, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                     Text("One input.\nAll platforms.", color = Color.White, style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.ExtraBold)
-                    Text("Turn a product photo or an offer into ready-to-share content.", color = Color(0xFFE5E8FF), style = MaterialTheme.typography.bodyMedium)
-                    Button(onClick = onCreate, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF71F0DD), contentColor = Color(0xFF103B3A)),
+                    Text("Turn a product photo or an offer into ready-to-share content.", color = Color(0xFFF0E9DC), style = MaterialTheme.typography.bodyMedium)
+                    Button(onClick = onCreate, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD5B675), contentColor = Color(0xFF12233B)),
                         modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp)) {
                         Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(21.dp)); Spacer(Modifier.width(10.dp))
                         Text("Create a campaign", fontWeight = FontWeight.Bold)
@@ -82,12 +82,12 @@ fun HomeDashboard(shop: ShopProfile?, posts: List<MarketingPost>, savedCount: St
             }
             Text("Your marketing tools", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ToolCard("Create post", "AI captions & offers", Icons.Rounded.AutoAwesome, Color(0xFF6154E1), Modifier.weight(1f), onCreate)
-                ToolCard("Poster studio", "Design & export", Icons.Rounded.Palette, Color(0xFF008A83), Modifier.weight(1f), onPoster)
+                ToolCard("Create post", "AI captions & offers", Icons.Rounded.AutoAwesome, Color(0xFF24476B), Modifier.weight(1f), onCreate)
+                ToolCard("Poster studio", "Design & export", Icons.Rounded.Palette, Color(0xFF3C6874), Modifier.weight(1f), onPoster)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ToolCard("Saved campaigns", "$savedCount saved", Icons.Rounded.BookmarkBorder, Color(0xFF3D71D9), Modifier.weight(1f), onSaved)
-                ToolCard("Plans & billing", "Free beta · upgrades", Icons.Rounded.WorkspacePremium, Color(0xFF9C4AC0), Modifier.weight(1f), onPlans)
+                ToolCard("Saved campaigns", "$savedCount saved", Icons.Rounded.BookmarkBorder, Color(0xFF42617C), Modifier.weight(1f), onSaved)
+                ToolCard("Plans & billing", "Free beta · upgrades", Icons.Rounded.WorkspacePremium, Color(0xFF755821), Modifier.weight(1f), onPlans)
             }
             if (posts.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {

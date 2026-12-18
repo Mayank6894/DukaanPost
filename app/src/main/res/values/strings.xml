@@ -2,6 +2,7 @@
 <resources>
     <!-- Set to the owner-approved deployed HTTPS site before release. -->
     <string name="legal_site_url" translatable="false"></string>
+    <string name="support_email" translatable="false">mayank.agarwal6894@gmail.com</string>
     <string name="app_name">DukaanPost</string>
     <string name="tagline">One Input. All Platforms.</string>
     <string name="sign_in_with_google">Sign in with Google</string>

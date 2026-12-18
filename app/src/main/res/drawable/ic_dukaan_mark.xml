@@ -1,7 +1,14 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
-    <!-- Shop awning and outbound message: original DukaanPost mark. -->
-    <path android:fillColor="#FFFFFF" android:pathData="M11,21 L17,11 H44 L50,21 V28 C50,31 47,34 44,34 C41,34 38,32 37,29 C36,32 34,34 31,34 C28,34 25,32 24,29 C23,32 20,34 17,34 C14,34 11,31 11,28 Z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M15,36 H23 V48 H35 V36 H46 V52 H15 Z"/>
-    <path android:fillColor="#7FF5DF" android:pathData="M35,48 L57,36 L50,58 L45,49 L37,54 Z"/>
+    <!-- Approved H-1: midnight navy, champagne gold and warm ivory. -->
+    <path android:fillColor="#12233B" android:pathData="M16,0 H48 C57,0 64,7 64,16 V48 C64,57 57,64 48,64 H16 C7,64 0,57 0,48 V16 C0,7 7,0 16,0 Z"/>
+    <!-- Broadcast rays -->
+    <path android:strokeColor="#D5B675" android:strokeWidth="3.2" android:strokeLineCap="round" android:pathData="M32,5 V11 M22,9 L26,13 M42,9 L38,13"/>
+    <!-- Shop roof -->
+    <path android:fillColor="#FAF5E9" android:pathData="M16,18 Q14,18 13,20 L12,22 H52 L51,20 Q50,18 48,18 Z"/>
+    <!-- The shop frame and sending mark are visible inside the awning -->
+    <path android:fillColor="#00000000" android:strokeColor="#FAF5E9" android:strokeWidth="5.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M14,35 V51 Q14,55 19,55 H45 Q50,55 50,51 V35"/>
+    <path android:fillColor="#D5B675" android:pathData="M12,24 H52 L56,29 Q59,33 56,37 Q53,41 48,39 Q45,38 43,33 Q43,38 39,40 Q34,42 32,35 Q30,42 25,40 Q21,39 21,33 Q18,39 13,39 Q8,39 7,34 Q7,31 9,29 Z"/>
+    <path android:strokeColor="#FAF5E9" android:strokeWidth="1.5" android:strokeLineCap="round" android:pathData="M21,44 L26,43 M21,48 L28,46.7"/>
+    <path android:fillColor="#FAF5E9" android:pathData="M29,41.5 L44,38 Q45,38 44.5,39 L38,49 Q37.5,50 36.7,49 L34.7,47 L31,51 Q30.3,51.5 30.6,50 L31.8,45.5 L39,41.2 L32.8,44 Z"/>
 </vector>

@@ -2,43 +2,46 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// DukaanPost electric indigo and teal; legacy variable names retain theme compatibility.
-val TerracottaPrimary = Color(0xFF5B36D6)
-val TerracottaDark = Color(0xFF35309F)
-val TerracottaContainer = Color(0xFFE6E3FF)
-val OnTerracottaContainer = Color(0xFF1B155C)
+// Approved H-1 brand identity. Legacy token names kept to avoid changing consumers.
+val BrandNavy = Color(0xFF12233B)
+val BrandGold = Color(0xFFD5B675)
+val BrandIvory = Color(0xFFFAF5E9)
+val BrandSteel = Color(0xFF3C6874)
 
-val SaffronSecondary = Color(0xFF007E79)
-val SaffronContainer = Color(0xFFBFF5E9)
-val OnSaffronContainer = Color(0xFF003B36)
+val TerracottaPrimary = BrandNavy
+val TerracottaDark = Color(0xFF0D1A2D)
+val TerracottaContainer = Color(0xFFE0E7EF)
+val OnTerracottaContainer = BrandNavy
 
-val BazaarIndigo = Color(0xFF17234A)
-val BazaarIndigoContainer = Color(0xFFDCE5FF)
-val OnBazaarIndigoContainer = Color(0xFF101C3A)
+val SaffronSecondary = Color(0xFF755821)
+val SaffronContainer = Color(0xFFF3E5C4)
+val OnSaffronContainer = Color(0xFF3D2D12)
 
-val CreamBackground = Color(0xFFF7F8FD)
-val CreamSurface = Color(0xFFF7F8FD)
-val SandSurfaceVariant = Color(0xFFEBEEF8)
+val BazaarIndigo = BrandSteel
+val BazaarIndigoContainer = Color(0xFFDCEBEF)
+val OnBazaarIndigoContainer = Color(0xFF17363E)
+
+val CreamBackground = Color(0xFFF8F7F4)
+val CreamSurface = Color(0xFFF8F7F4)
+val SandSurfaceVariant = Color(0xFFE9E8E4)
 val CardWhite = Color(0xFFFFFFFF)
-val WarmOutline = Color(0xFFC5CBDA)
-val WarmOutlineVariant = Color(0xFFDEE3F0)
+val WarmOutline = Color(0xFFB8BDC3)
+val WarmOutlineVariant = Color(0xFFDADDDC)
 
-val InkPrimary = Color(0xFF17213B)
-val InkSecondary = Color(0xFF4B5774)
+val InkPrimary = BrandNavy
+val InkSecondary = Color(0xFF4D5967)
 
 val EmeraldAccent = Color(0xFF1B7A57)
 val ErrorRed = Color(0xFFBA1A1A)
 val ErrorContainerLight = Color(0xFFFFDAD6)
 
-// Dark Theme Tokens
-val DarkBackground = Color(0xFF131621)
-val DarkSurface = Color(0xFF1A1E2C)
-val DarkSurfaceVariant = Color(0xFF252B3D)
-val CoralPrimaryDark = Color(0xFFBDB6FF)
-val OnCoralDark = Color(0xFF211A6D)
-val CoralContainerDark = Color(0xFF3D358F)
-val AmberSecondaryDark = Color(0xFF7BE4D4)
-val DarkOutline = Color(0xFF3E455B)
-val TextPrimaryDark = Color(0xFFF3F5FF)
-val TextSecondaryDark = Color(0xFFCFD4E6)
-
+val DarkBackground = Color(0xFF0F1928)
+val DarkSurface = Color(0xFF172539)
+val DarkSurfaceVariant = Color(0xFF223349)
+val CoralPrimaryDark = BrandGold
+val OnCoralDark = Color(0xFF31230B)
+val CoralContainerDark = Color(0xFF273C55)
+val AmberSecondaryDark = Color(0xFFE5C98C)
+val DarkOutline = Color(0xFF59697C)
+val TextPrimaryDark = Color(0xFFF3F5F7)
+val TextSecondaryDark = Color(0xFFCFD7E1)
