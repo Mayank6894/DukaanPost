@@ -30,9 +30,9 @@ private val LightColorScheme = lightColorScheme(
     surfaceVariant = SandSurfaceVariant,
     onSurfaceVariant = InkSecondary,
     surfaceContainerLowest = CardWhite,
-    surfaceContainerLow = Color(0xFFFFF8EE),
+    surfaceContainerLow = Color(0xFFF0F3FC),
     surfaceContainer = SandSurfaceVariant,
-    surfaceContainerHigh = Color(0xFFEDE3D4),
+    surfaceContainerHigh = Color(0xFFE2E6F4),
     outline = WarmOutline,
     outlineVariant = WarmOutlineVariant,
     error = ErrorRed,
@@ -45,8 +45,8 @@ private val DarkColorScheme = darkColorScheme(
     primaryContainer = CoralContainerDark,
     onPrimaryContainer = TerracottaContainer,
     secondary = AmberSecondaryDark,
-    onSecondary = Color(0xFF3E2600),
-    secondaryContainer = Color(0xFF5A3B00),
+    onSecondary = Color(0xFF00382F),
+    secondaryContainer = Color(0xFF00564B),
     onSecondaryContainer = SaffronContainer,
     tertiary = Color(0xFFB4C4FF),
     onTertiary = Color(0xFF152042),
@@ -86,3 +86,4 @@ fun DukaanPostTheme(
         content = content
     )
 }
+

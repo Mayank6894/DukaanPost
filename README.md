@@ -1,11 +1,21 @@
-# DukaanPost (Android)
+# DukaanPost — One Input. All Platforms.
 
-DukaanPost is an AI-powered marketing assistant built with Kotlin, Jetpack Compose, Material Design 3, and Firebase for small businesses and local shop owners.
+Android-first AI marketing assistant for Indian retailers and wholesalers. The native Kotlin / Jetpack Compose app at the repository root is the primary project. The merged Expo prototype is retained in `legacy/expo` for reference only. Its original planning documents are under `docs/legacy`.
 
-## Features
+## MVP implementation
+- Select one or multiple social channels, enter a product brief and optional exact offer, attach a real product photo, and generate separate AI drafts in English, Hindi or Hinglish.
+- WhatsApp, Instagram, YouTube Shorts, Facebook, Google Business Profile and SMS/flyer copy; Instagram and YouTube scripts are generated as text.
+- Edit posters and captions; square, feed and vertical PNG formats; exact export preview; device-generated silent seven-second vertical MP4 poster clip.
+- Share through Android's share chooser, export PNG to the selected location, create calendar posting reminders (user confirms timing). No automatic publishing is claimed.
+- Saved texts and shop profile in owner-scoped Firestore; saved product photos on this device, not synced. Free exports carry Made with DukaanPost; merchants must verify AI copy before publishing.
+- Google Sign-In, Firebase AI Logic, and Firestore access rules. A live Firebase project and App Check configuration are required.
 
-- **AI Campaign Studio**: Generate platform-tailored marketing posts for WhatsApp, Instagram, Facebook, Google Business Profile, and SMS/Flyers in English, Hinglish, or Hindi using Firebase AI Logic (`gemini-4-hydrogen` with automatic `gemini-3.5-flash-lite` failover).
-- **Photo-to-Post Multimodal AI**: Pick a product photo with the zero-permission Android Photo Picker (`PickVisualMedia`) so Gemini crafts offers and captions directly from your product image.
-- **Weekly Campaign Ideas**: One-tap AI brainstorming of 3 tailored promotional ideas for your store category.
-- **Shareable Poster Studio**: Customize offer badges, headlines, calls to action, and color themes (`Terracotta`, `Saffron`, `Indigo`, `Emerald`) and export high-resolution PNG posters via the Android Share Sheet.
-- **Saved Campaigns & Dukaan Brand Kit**: Cloud-synced shop profile and saved posts library backed by Cloud Firestore with Google Sign-In via Jetpack Credential Manager.
+## Build and test
+1. Install Android SDK 36 and JDK 21, and use the checked-in Gradle wrapper.
+2. Provide your own Firebase Android app's `app/google-services.json` (not committed) matching existing application ID `com.aistudio.dukaanpost.mkrtxz`, enable Google Sign-In, configure OAuth signing fingerprints, AI Logic and App Check, and configure the named Firestore database in the existing resource/config files. Do not use the compile-only CI fixture with a real deployment.
+3. Run `bash gradlew :app:assembleDebug :app:lintDebug :app:testDebugUnitTest`.
+4. With Node and Java, run `npm install` then `npm run test:rules` for Firestore emulator tests. This uses a separate demo configuration; deploy rules to the correct production database only after passing.
+5. See [release checklist](docs/DECEMBER_RELEASE.md). Do not use debug signing for release.
+
+## Status
+Source implementation only until CI and physical-device tests pass. No Play Store launch, subscription, ads, full-motion AI video, automatic social publishing or external account deletion page is claimed. The user owns the project and monetization.

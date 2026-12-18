@@ -106,8 +106,13 @@ fun StudioScreen(
     val shopProfile: ShopProfile? = (shopState as? UiState.Success)?.data
 
     var briefText by rememberSaveable { mutableStateOf("") }
-    var selectedPlatform by rememberSaveable { mutableStateOf(MarketingPlatform.WHATSAPP) }
-    var selectedCampaign by rememberSaveable { mutableStateOf(CampaignType.FLASH_SALE) }
+    var confirmedOffer by rememberSaveable { mutableStateOf("") }
+    var selectedMask by rememberSaveable { mutableStateOf(1 shl MarketingPlatform.WHATSAPP.ordinal) }
+    val selectedPlatforms = MarketingPlatform.entries.filter { selectedMask and (1 shl it.ordinal) != 0 }
+    val drafts by viewModel.drafts.collectAsStateWithLifecycle()
+    val generationNote by viewModel.generationNote.collectAsStateWithLifecycle()
+    val busy = genState is AiGenState.Loading || genState is AiGenState.Streaming
+    var selectedCampaign by rememberSaveable { mutableStateOf(CampaignType.PRODUCT_SPOTLIGHT) }
     var selectedLanguage by rememberSaveable { mutableStateOf(PostLanguage.ENGLISH) }
     var selectedTone by rememberSaveable { mutableStateOf(BrandTone.WARM_LOCAL) }
     var initializedFromProfile by rememberSaveable { mutableStateOf(false) }
@@ -127,7 +132,13 @@ fun StudioScreen(
             val bitmap: Bitmap? = try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     val source = ImageDecoder.createSource(context.contentResolver, uri)
-                    ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+                    ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                        val largest = maxOf(info.size.width, info.size.height)
+                        if (largest > 1600) {
+                            val scale = 1600f / largest
+                            decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
+                        }
                         decoder.isMutableRequired = true
                     }
                 } else {
@@ -181,8 +192,8 @@ fun StudioScreen(
                             .background(
                                 Brush.horizontalGradient(
                                     colors = listOf(
-                                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.88f),
-                                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+                                        androidx.compose.ui.graphics.Color(0xFF17234A).copy(alpha = 0.92f),
+                                        androidx.compose.ui.graphics.Color(0xFF17234A).copy(alpha = 0.70f)
                                     )
                                 )
                             )
@@ -199,7 +210,7 @@ fun StudioScreen(
                             Text(
                                 text = shopProfile?.shopName?.ifBlank { null } ?: "Set Up Your Dukaan",
                                 style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onTertiary,
+                                color = androidx.compose.ui.graphics.Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -212,7 +223,7 @@ fun StudioScreen(
                                     "Add your shop name & tone for tailored posts"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onTertiary.copy(alpha = 0.9f),
+                                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -308,7 +319,8 @@ fun StudioScreen(
                                                 .width(220.dp)
                                                 .clickable {
                                                     briefText = idea.promptSummary
-                                                    selectedPlatform = idea.platform
+                                                    confirmedOffer = ""
+                                                    selectedMask = 1 shl idea.platform.ordinal
                                                     selectedCampaign = idea.campaignType
                                                 }
                                         ) {
@@ -364,7 +376,7 @@ fun StudioScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Text(
-                        text = "Create Marketing Post",
+                        text = "Create once. Reach everywhere.",
                         style = MaterialTheme.typography.titleLarge
                     )
 
@@ -372,13 +384,23 @@ fun StudioScreen(
                         value = briefText,
                         onValueChange = { briefText = it },
                         label = { Text("What are you promoting today?") },
-                        placeholder = { Text("e.g., Fresh mango cheesecake slices, 20% off till 8 PM, or attach a photo") },
+                        placeholder = { Text("Product, price, confirmed offer, stock or expiry (optional)") },
                         minLines = 3,
                         maxLines = 5,
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("offer_prompt_input")
+                    )
+
+                    OutlinedTextField(
+                        value = confirmedOffer,
+                        onValueChange = { confirmedOffer = it.take(30) },
+                        label = { Text("Exact offer / price (optional)") },
+                        placeholder = { Text("e.g. ₹499 or 20% OFF") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        supportingText = { Text("Copied exactly onto your poster. Leave blank for no offer badge.") }
                     )
 
                     // Optional Product Photo Attachment (Zero-Permission Android Photo Picker)
@@ -434,18 +456,16 @@ fun StudioScreen(
                     }
 
                     Text(
-                        text = "Platform",
+                        text = "Choose platforms (select more than one)",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         MarketingPlatform.entries.forEach { platform ->
                             FilterChip(
-                                selected = selectedPlatform == platform,
-                                onClick = { selectedPlatform = platform },
+                                selected = platform in selectedPlatforms,
+                                onClick = { selectedMask = selectedMask xor (1 shl platform.ordinal) },
+                                enabled = !busy,
                                 label = { Text(platform.label) }
                             )
                         }
@@ -503,13 +523,14 @@ fun StudioScreen(
                         onClick = {
                             viewModel.generateCampaign(
                                 brief = briefText,
-                                platform = selectedPlatform,
+                                confirmedOffer = confirmedOffer,
+                                platforms = selectedPlatforms,
                                 campaignType = selectedCampaign,
                                 language = selectedLanguage,
                                 tone = selectedTone
                             )
                         },
-                        enabled = genState !is AiGenState.Loading && genState !is AiGenState.Streaming,
+                        enabled = !busy && selectedPlatforms.isNotEmpty(),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -533,7 +554,7 @@ fun StudioScreen(
                                     strokeWidth = 2.dp
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
-                                Text("Writing copy (${state.charsGenerated} chars)…")
+                                Text("Writing your campaign…")
                             }
                             else -> {
                                 Icon(
@@ -543,13 +564,17 @@ fun StudioScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Generate Campaign",
+                                    text = "Generate ${selectedPlatforms.size} campaign(s)",
                                     style = MaterialTheme.typography.titleMedium
                                 )
                             }
                         }
                     }
                 }
+            }
+
+            if (generationNote.isNotBlank()) {
+                Text(generationNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             // Error State
@@ -594,6 +619,17 @@ fun StudioScreen(
                         modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        Text("Your campaigns", style = MaterialTheme.typography.titleLarge)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            drafts.forEach { draft ->
+                                FilterChip(
+                                    selected = successDraft.platform == draft.platform,
+                                    onClick = { viewModel.selectGeneratedDraft(draft.platform) },
+                                    label = { Text(draft.platform.label) }
+                                )
+                            }
+                        }
+                        Text("Review all prices, offers and details before sharing.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -649,10 +685,7 @@ fun StudioScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 successDraft.hashtags.forEach { tag ->
-                                    AssistChip(
-                                        onClick = {},
-                                        label = { Text(tag, style = MaterialTheme.typography.labelSmall) }
-                                    )
+                                    Text(tag, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
@@ -690,7 +723,10 @@ fun StudioScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Button(
-                                onClick = onOpenPoster,
+                                onClick = {
+                                    viewModel.selectGeneratedDraft(successDraft.platform)
+                                    onOpenPoster()
+                                },
                                 modifier = Modifier.testTag("preview_poster_button")
                             ) {
                                 Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -699,7 +735,10 @@ fun StudioScreen(
                             }
 
                             FilledTonalButton(
-                                onClick = { viewModel.saveDraftToLibrary(successDraft) },
+                                onClick = {
+                                    viewModel.selectGeneratedDraft(successDraft.platform)
+                                    viewModel.saveDraftToLibrary(successDraft)
+                                },
                                 enabled = !isSavingPost,
                                 modifier = Modifier.testTag("save_post_button")
                             ) {
@@ -755,3 +794,4 @@ fun StudioScreen(
         }
     }
 }
+

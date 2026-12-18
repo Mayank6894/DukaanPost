@@ -180,7 +180,7 @@ class DukaanRepository(
             val cta = post.callToAction.trim().take(160)
             val shopSnapshot = post.shopNameSnapshot.trim().take(60)
             val hashtags = post.hashtags
-                .map { it.trim() }
+                .map { it.trim().take(100) }
                 .filter { it.isNotEmpty() }
                 .take(10)
 
@@ -256,7 +256,7 @@ class DukaanRepository(
                     "offerBadge" to post.offerBadge.trim().take(30),
                     "caption" to caption,
                     "callToAction" to post.callToAction.trim().take(160),
-                    "hashtags" to post.hashtags.map { it.trim() }.filter { it.isNotEmpty() }.take(10),
+                    "hashtags" to post.hashtags.map { it.trim().take(100) }.filter { it.isNotEmpty() }.take(10),
                     "posterTheme" to PosterTheme.fromRaw(post.posterTheme).name,
                     "shopNameSnapshot" to post.shopNameSnapshot.trim().take(60),
                     "favorite" to post.favorite,
@@ -289,3 +289,4 @@ class DukaanRepository(
         }
     }
 }
+

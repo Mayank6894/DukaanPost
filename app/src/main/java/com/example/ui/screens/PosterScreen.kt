@@ -37,6 +37,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeout
+import com.example.util.PosterVideoExporter
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
+import com.example.util.PosterFormat
+import android.graphics.Bitmap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,10 +82,27 @@ fun PosterScreen(
 ) {
     val context = LocalContext.current
     val draft by viewModel.selectedDraft.collectAsStateWithLifecycle()
-    val attachedBitmap by viewModel.attachedBitmap.collectAsStateWithLifecycle()
+    val attachedBitmap by viewModel.draftBitmap.collectAsStateWithLifecycle()
     val shopState by viewModel.shopProfileState.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSavingPost.collectAsStateWithLifecycle()
     val shopProfile: ShopProfile? = (shopState as? UiState.Success)?.data
+
+    val scope = rememberCoroutineScope()
+    var exportingVideo by remember { mutableStateOf(false) }
+    var format by rememberSaveable { mutableStateOf(PosterFormat.PORTRAIT) }
+    var pendingExport by remember { mutableStateOf<Bitmap?>(null) }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
+        val image = pendingExport
+        pendingExport = null
+        if (uri != null && image != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use {
+                    check(image.compress(Bitmap.CompressFormat.PNG, 100, it))
+                } ?: error("Unable to open file")
+            }.onSuccess { viewModel.notifyMessage("Poster exported.") }
+             .onFailure { viewModel.notifyMessage("Could not save poster.") }
+        }
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -117,15 +151,19 @@ fun PosterScreen(
                 }
             }
         } else {
-            val (gradStart, gradEnd, badgeBg, badgeFg) = when (currentDraft.posterTheme) {
-                PosterTheme.TERRACOTTA -> PosterPalette(Color(0xFFC84B31), Color(0xFF7D2314), Color(0xFFFFEBC8), Color(0xFF3A2300))
-                PosterTheme.SAFFRON -> PosterPalette(Color(0xFFE89B2D), Color(0xFFB86209), Color(0xFF1E2640), Color.White)
-                PosterTheme.INDIGO -> PosterPalette(Color(0xFF1E2640), Color(0xFF0E1324), Color(0xFFF6BD60), Color(0xFF2B1B00))
-                PosterTheme.EMERALD -> PosterPalette(Color(0xFF1B7A57), Color(0xFF0D4D36), Color(0xFFFFF3D6), Color(0xFF28200A))
-            }
             val shopDisplayName = shopProfile?.shopName?.ifBlank { null } ?: "My Local Dukaan"
             val cityDisplay = shopProfile?.city.orEmpty()
             val phoneDisplay = shopProfile?.contactPhone.orEmpty()
+            val preview = remember(currentDraft, shopDisplayName, cityDisplay, phoneDisplay, attachedBitmap, format) {
+                PosterShareHelper.renderPosterBitmap(
+                    shopDisplayName, cityDisplay, phoneDisplay, currentDraft.offerBadge,
+                    currentDraft.title, currentDraft.callToAction, currentDraft.posterTheme, attachedBitmap, format
+                )
+            }
+            val copyText = PosterShareHelper.formatShareableCopy(
+                currentDraft.title, currentDraft.caption, currentDraft.callToAction,
+                currentDraft.hashtags, shopDisplayName, phoneDisplay
+            )
 
             Column(
                 modifier = Modifier
@@ -135,90 +173,19 @@ fun PosterScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Live Poster Preview Card
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Brush.linearGradient(listOf(gradStart, gradEnd)))
-                        .padding(18.dp)
-                ) {
-                    Surface(
-                        color = Color(0xFFFFFBF5),
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Text(
-                                text = shopDisplayName.uppercase(),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = gradStart
-                            )
-
-                            if (currentDraft.offerBadge.isNotBlank()) {
-                                Surface(
-                                    color = badgeBg,
-                                    shape = CircleShape
-                                ) {
-                                    Text(
-                                        text = currentDraft.offerBadge.uppercase(),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = badgeFg,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                                    )
-                                }
-                            }
-
-                            if (attachedBitmap != null) {
-                                Image(
-                                    bitmap = attachedBitmap!!.asImageBitmap(),
-                                    contentDescription = "Poster product photo",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(180.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                )
-                            }
-
-                            Text(
-                                text = currentDraft.title,
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = Color(0xFF1C1917)
-                            )
-
-                            if (currentDraft.callToAction.isNotBlank()) {
-                                Text(
-                                    text = currentDraft.callToAction,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = Color(0xFF57534E)
-                                )
-                            }
-
-                            Surface(
-                                color = gradStart,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                val footerText = listOf(phoneDisplay, cityDisplay)
-                                    .filter { it.isNotBlank() }
-                                    .joinToString("  •  ")
-                                    .ifBlank { "Visit us today • DukaanPost" }
-                                Text(
-                                    text = footerText,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                                )
-                            }
-                        }
+                Text("Preview & export", style = MaterialTheme.typography.headlineSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    PosterFormat.entries.forEach { choice ->
+                        FilterChip(selected = format == choice, onClick = { format = choice }, label = { Text(choice.label) })
                     }
                 }
+                Image(
+                    bitmap = preview.asImageBitmap(),
+                    contentDescription = "Exact exported poster preview",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(format.width.toFloat() / format.height).clip(RoundedCornerShape(18.dp))
+                )
+                Text("Review your product details before sharing. Your customer's photo is not altered.", style = MaterialTheme.typography.bodySmall)
 
                 // Theme Swatch Picker
                 ElevatedCard(
@@ -301,25 +268,60 @@ fun PosterScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
 
+                        OutlinedTextField(
+                            value = currentDraft.caption,
+                            onValueChange = { viewModel.updateCurrentDraft(caption = it.take(2000)) },
+                            label = { Text("Caption / video script") },
+                            minLines = 3,
+                            maxLines = 6,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedButton(onClick = {
+                            pendingExport = preview
+                            export.launch("DukaanPost-${System.currentTimeMillis()}.png")
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Download PNG") }
+                        OutlinedButton(
+                            enabled = !exportingVideo,
+                            onClick = {
+                                exportingVideo = true
+                                scope.launch {
+                                    try {
+                                        val vertical = PosterShareHelper.renderPosterBitmap(
+                                            shopDisplayName, cityDisplay, phoneDisplay, currentDraft.offerBadge,
+                                            currentDraft.title, currentDraft.callToAction, currentDraft.posterTheme,
+                                            attachedBitmap, PosterFormat.STORY
+                                        )
+                                        val file = withTimeout(90_000) { PosterVideoExporter.export(context, vertical) }
+                                        PosterShareHelper.shareFile(context, file, "video/mp4", copyText)
+                                    } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                                        viewModel.notifyMessage("Video export timed out. Try again.")
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        viewModel.notifyMessage("Video export failed on this device.")
+                                    } finally {
+                                        exportingVideo = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (exportingVideo) "Exporting video…" else "Create 7-sec vertical video") }
+                        Text("Silent poster clip for Status, Reels or Shorts. AI script is available in the caption; this is not full-motion AI video.", style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = {
+                            runCatching {
+                                PosterShareHelper.openCalendarReminder(context, currentDraft.title, currentDraft.platform.label, copyText)
+                            }.onFailure { viewModel.notifyMessage("No calendar app is available.") }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Set posting reminder in calendar") }
+                        Text("You'll choose the date and time in your calendar. This does not publish automatically.", style = MaterialTheme.typography.bodySmall)
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Button(
                                 onClick = {
-                                    PosterShareHelper.renderAndSharePoster(
-                                        context = context,
-                                        shopName = shopDisplayName,
-                                        city = cityDisplay,
-                                        contactPhone = phoneDisplay,
-                                        offerBadge = currentDraft.offerBadge,
-                                        headline = currentDraft.title,
-                                        callToAction = currentDraft.callToAction,
-                                        caption = currentDraft.caption,
-                                        hashtags = currentDraft.hashtags,
-                                        theme = currentDraft.posterTheme,
-                                        productBitmap = attachedBitmap
-                                    )
+                                    runCatching { PosterShareHelper.sharePoster(context, preview, copyText) }
+                                        .onFailure { viewModel.notifyMessage("Unable to share poster.") }
                                 },
                                 modifier = Modifier
                                     .weight(1f)
@@ -358,3 +360,4 @@ private data class PosterPalette(
     val badgeBg: Color,
     val badgeFg: Color
 )
+

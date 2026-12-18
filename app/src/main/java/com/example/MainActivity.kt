@@ -158,7 +158,8 @@ private fun AuthenticatedDukaanShell(currentUserId: String) {
                 DukaanViewModel(
                     repository = DukaanRepository(db),
                     aiService = MarketingAiService(),
-                    currentUserId = currentUserId
+                    currentUserId = currentUserId,
+                    appContext = app.applicationContext
                 )
             }
         }
@@ -289,3 +290,4 @@ private fun AuthenticatedDukaanShell(currentUserId: String) {
         }
     }
 }
+

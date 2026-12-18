@@ -1,0 +1,7 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <!-- Shop awning and outbound message: original DukaanPost mark. -->
+    <path android:fillColor="#FFFFFF" android:pathData="M11,21 L17,11 H44 L50,21 V28 C50,31 47,34 44,34 C41,34 38,32 37,29 C36,32 34,34 31,34 C28,34 25,32 24,29 C23,32 20,34 17,34 C14,34 11,31 11,28 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M15,36 H23 V48 H35 V36 H46 V52 H15 Z"/>
+    <path android:fillColor="#7FF5DF" android:pathData="M35,48 L57,36 L50,58 L45,49 L37,54 Z"/>
+</vector>

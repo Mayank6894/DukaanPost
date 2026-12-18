@@ -31,6 +31,8 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
@@ -85,6 +87,17 @@ fun SavedPostsScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
     var selectedPlatform by rememberSaveable { mutableStateOf<MarketingPlatform?>(null) }
+
+    var confirmDelete by rememberSaveable { mutableStateOf<String?>(null) }
+    confirmDelete?.let { id ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("Delete campaign?") },
+            text = { Text("This removes the saved campaign and its photo from this device.") },
+            confirmButton = { TextButton(onClick = { viewModel.deletePost(id); confirmDelete = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } }
+        )
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -368,7 +381,7 @@ fun SavedPostsScreen(
                                             }
 
                                             IconButton(
-                                                onClick = { viewModel.deletePost(post.id) },
+                                                onClick = { confirmDelete = post.id },
                                                 modifier = Modifier.testTag("delete_post_${post.id}")
                                             ) {
                                                 Icon(
@@ -388,3 +401,4 @@ fun SavedPostsScreen(
         }
     }
 }
+

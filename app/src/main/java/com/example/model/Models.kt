@@ -8,7 +8,8 @@ import com.google.firebase.firestore.ServerTimestamp
 
 enum class MarketingPlatform(val label: String, val shortHint: String) {
     WHATSAPP("WhatsApp", "Broadcast & Status"),
-    INSTAGRAM("Instagram", "Caption & Reels Hook"),
+    INSTAGRAM("Instagram", "Caption & Reel Script"),
+    YOUTUBE("YouTube Shorts", "Title, description & short script"),
     FACEBOOK("Facebook", "Local Community Post"),
     GOOGLE_BUSINESS("Google Profile", "Shop Update & Offer"),
     SMS_FLYER("SMS / Flyer", "Crisp Print & Text");
@@ -137,3 +138,4 @@ sealed interface AiGenState {
     data class Success(val draft: GeneratedCampaignDraft) : AiGenState
     data class Error(val message: String) : AiGenState
 }
+

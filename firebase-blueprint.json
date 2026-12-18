@@ -78,7 +78,7 @@
         },
         "platform": {
           "type": "string",
-          "enum": ["WHATSAPP", "INSTAGRAM", "FACEBOOK", "GOOGLE_BUSINESS", "SMS_FLYER"],
+          "enum": ["WHATSAPP", "INSTAGRAM", "YOUTUBE", "FACEBOOK", "GOOGLE_BUSINESS", "SMS_FLYER"],
           "description": "Target marketing channel."
         },
         "campaignType": {
@@ -163,3 +163,4 @@
     }
   }
 }
+

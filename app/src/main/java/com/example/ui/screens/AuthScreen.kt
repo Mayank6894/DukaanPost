@@ -119,11 +119,10 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         modifier = Modifier.size(48.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Storefront,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(26.dp)
+                            Image(
+                                painter = painterResource(R.drawable.ic_dukaan_mark),
+                                contentDescription = "DukaanPost logo",
+                                modifier = Modifier.size(38.dp)
                             )
                         }
                     }
@@ -189,7 +188,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Text(
-                    text = "Turn everyday products into ready-to-share store campaigns.",
+                    text = "Aapke Business Ka AI Marketing Partner.",
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -197,7 +196,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "Write WhatsApp offers, Instagram captions, and branded promo posters in English, Hinglish, or Hindi in seconds.",
+                    text = "Create WhatsApp offers, Instagram captions, YouTube Shorts scripts and branded posters from one brief. English, Hindi or Hinglish.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -307,3 +306,4 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
         }
     }
 }
+

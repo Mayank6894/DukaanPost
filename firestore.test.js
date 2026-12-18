@@ -187,3 +187,12 @@ test("Cross-user isolation blocks Bob from reading or modifying Alice's shop and
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("posts").doc("post_1").update({ favorite: true, updatedAt: new Date(Date.now() - 1000) }));
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("posts").doc("post_1").delete());
 });
+
+
+test("YouTube Shorts draft is allowed but non-string hashtags are rejected", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const posts = alice.collection("users").doc(ALICE_UID).collection("posts");
+  const payload = { ...validPostPayload(ALICE_UID, new Date(Date.now() - 2000)), platform: "YOUTUBE" };
+  await assertSucceeds(posts.doc("shorts").set(payload));
+  await assertFails(posts.doc("bad_tags").set({ ...payload, hashtags: ["#Valid", 42] }));
+});

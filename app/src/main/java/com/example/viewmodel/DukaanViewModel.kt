@@ -1,6 +1,11 @@
 package com.example.viewmodel
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -38,7 +43,8 @@ private const val STOP_TIMEOUT_MILLIS = 5000L
 class DukaanViewModel(
     private val repository: DukaanRepository,
     private val aiService: MarketingAiService,
-    private val currentUserId: String
+    private val currentUserId: String,
+    private val appContext: Context
 ) : ViewModel() {
 
     val shopProfileState: StateFlow<UiState<ShopProfile?>> = repository.observeShopProfile(currentUserId)
@@ -87,6 +93,30 @@ class DukaanViewModel(
     private val _attachedBitmap = MutableStateFlow<Bitmap?>(null)
     val attachedBitmap: StateFlow<Bitmap?> = _attachedBitmap.asStateFlow()
 
+    private val _drafts = MutableStateFlow<List<GeneratedCampaignDraft>>(emptyList())
+    val drafts: StateFlow<List<GeneratedCampaignDraft>> = _drafts.asStateFlow()
+    private val _draftBitmap = MutableStateFlow<Bitmap?>(null)
+    val draftBitmap: StateFlow<Bitmap?> = _draftBitmap.asStateFlow()
+    private val _generationNote = MutableStateFlow("")
+    val generationNote: StateFlow<String> = _generationNote.asStateFlow()
+
+    private fun localPhoto(postId: String): File {
+        require(postId.matches(Regex("[A-Za-z0-9_-]+")))
+        val dir = File(appContext.filesDir, "campaign_photos/${currentUserId}").apply { mkdirs() }
+        return File(dir, "$postId.jpg")
+    }
+
+    fun selectGeneratedDraft(platform: MarketingPlatform) {
+        val draft = _drafts.value.firstOrNull { it.platform == platform } ?: return
+        editingGenerated = true
+        _selectedDraft.value = draft
+        _draftBitmap.value = generatedPhoto
+        _generationState.value = AiGenState.Success(draft)
+    }
+
+    private var generatedPhoto: Bitmap? = null
+    private var editingGenerated = false
+
     private val _isSavingProfile = MutableStateFlow(false)
     val isSavingProfile: StateFlow<Boolean> = _isSavingProfile.asStateFlow()
 
@@ -102,41 +132,65 @@ class DukaanViewModel(
 
     fun generateCampaign(
         brief: String,
-        platform: MarketingPlatform,
+        confirmedOffer: String,
+        platforms: List<MarketingPlatform>,
         campaignType: CampaignType,
         language: PostLanguage,
         tone: BrandTone
     ) {
+        if (_generationState.value is AiGenState.Loading || _generationState.value is AiGenState.Streaming) return
+        if (platforms.isEmpty()) {
+            _generationState.value = AiGenState.Error("Select at least one platform.")
+            return
+        }
         if (brief.isBlank() && _attachedBitmap.value == null) {
             _generationState.value = AiGenState.Error("Enter an offer or attach a product photo first.")
             return
         }
         val profile = (shopProfileState.value as? UiState.Success)?.data
+        val photo = _attachedBitmap.value
+        _generationState.value = AiGenState.Loading
+        _generationNote.value = ""
+        _drafts.value = emptyList()
+        _selectedDraft.value = null
+        _draftBitmap.value = null
+        generatedPhoto = photo
+        editingGenerated = true
         viewModelScope.launch {
-            _generationState.value = AiGenState.Loading
-            try {
-                val draft = aiService.generateCampaign(
-                    brief = brief,
+            val failed = mutableListOf<String>()
+            for (platform in platforms.distinct()) {
+                _generationState.value = AiGenState.Loading
+                _generationNote.value = "Creating ${platform.label} (${_drafts.value.size + failed.size + 1}/${platforms.distinct().size})"
+                try {
+                    val draft = aiService.generateCampaign(
+                    brief = listOf(brief, confirmedOffer.takeIf { it.isNotBlank() }?.let { "Confirmed offer (use exactly): $it" }.orEmpty()).filter { it.isNotBlank() }.joinToString("\n"),
                     shopProfile = profile,
                     platform = platform,
                     campaignType = campaignType,
                     language = language,
                     tone = tone,
-                    productBitmap = _attachedBitmap.value,
+                    productBitmap = photo,
                     onStreamProgress = { chars ->
                         _generationState.value = AiGenState.Streaming(chars)
                     }
                 )
-                _selectedDraft.value = draft
-                _generationState.value = AiGenState.Success(draft)
-            } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Campaign generation timed out", e)
-                _generationState.value = AiGenState.Error("Generation timed out. Please try again.")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "Campaign generation failed", e)
-                _generationState.value = AiGenState.Error(e.localizedMessage ?: "Failed to generate campaign.")
+                    _drafts.value = _drafts.value + draft.copy(offerBadge = confirmedOffer.trim().take(30))
+                } catch (e: TimeoutCancellationException) {
+                    failed += platform.label
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Campaign generation failed for ${platform.name}", e)
+                    failed += platform.label
+                }
+            }
+            val first = _drafts.value.firstOrNull()
+            if (first == null) {
+                _generationNote.value = ""
+                _generationState.value = AiGenState.Error("Could not generate any selected campaign. Check your connection and retry.")
+            } else {
+                selectGeneratedDraft(first.platform)
+                _generationNote.value = if (failed.isEmpty()) "" else "Could not create: ${failed.joinToString()}. Other drafts are ready."
             }
         }
     }
@@ -176,12 +230,18 @@ class DukaanViewModel(
             posterTheme = posterTheme
         )
         _selectedDraft.value = updated
-        if (_generationState.value is AiGenState.Success) {
-            _generationState.value = AiGenState.Success(updated)
+        if (editingGenerated) {
+            _drafts.value = _drafts.value.map { if (it.platform == updated.platform) updated else it }
+            if (_generationState.value is AiGenState.Success) _generationState.value = AiGenState.Success(updated)
         }
     }
 
     fun loadPostIntoPoster(post: MarketingPost) {
+        if (_generationState.value is AiGenState.Loading || _generationState.value is AiGenState.Streaming) return
+        editingGenerated = false
+        _draftBitmap.value = null
+        val photo = runCatching { BitmapFactory.decodeFile(localPhoto(post.id).absolutePath) }.getOrNull()
+        _draftBitmap.value = photo
         _selectedDraft.value = GeneratedCampaignDraft(
             title = post.title,
             offerBadge = post.offerBadge,
@@ -197,9 +257,11 @@ class DukaanViewModel(
     }
 
     fun saveDraftToLibrary(draft: GeneratedCampaignDraft) {
+        if (_isSavingPost.value) return
         val profile = (shopProfileState.value as? UiState.Success)?.data
+        val photo = if (editingGenerated) generatedPhoto else _draftBitmap.value
+        _isSavingPost.value = true
         viewModelScope.launch {
-            _isSavingPost.value = true
             val post = MarketingPost(
                 userId = currentUserId,
                 title = draft.title,
@@ -215,10 +277,18 @@ class DukaanViewModel(
                 favorite = false
             )
             val result = repository.savePost(post)
-            _isSavingPost.value = false
             if (result.isSuccess) {
-                _actionMessage.emit("Campaign saved to your library!")
+                val photoSaved = if (photo == null) true else withContext(Dispatchers.IO) {
+                    runCatching {
+                        localPhoto(result.getOrThrow()).outputStream().use {
+                            check(photo.compress(Bitmap.CompressFormat.JPEG, 94, it))
+                        }
+                    }.isSuccess
+                }
+                _isSavingPost.value = false
+                _actionMessage.emit(if (photoSaved) "Campaign saved. Photos stay on this device." else "Text saved, but photo could not be saved on this device.")
             } else {
+                _isSavingPost.value = false
                 _actionMessage.emit(result.exceptionOrNull()?.localizedMessage ?: "Failed to save campaign.")
             }
         }
@@ -237,6 +307,7 @@ class DukaanViewModel(
         viewModelScope.launch {
             val result = repository.deletePost(postId)
             if (result.isSuccess) {
+                withContext(Dispatchers.IO) { runCatching { localPhoto(postId).delete() } }
                 _actionMessage.emit("Campaign deleted.")
             } else {
                 _actionMessage.emit(result.exceptionOrNull()?.localizedMessage ?: "Failed to delete campaign.")
@@ -263,3 +334,4 @@ class DukaanViewModel(
         }
     }
 }
+

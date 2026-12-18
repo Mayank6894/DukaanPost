@@ -38,17 +38,25 @@ service cloud.firestore {
              data.brandTone in ['Warm & Local', 'Festive & Vibrant', 'Premium & Minimal', 'Urgent Deal'];
     }
 
+    function validTag(tags, i) {
+      return tags.size() <= i || (tags[i] is string && tags[i].size() <= 100);
+    }
+
     function isValidMarketingPost(data) {
       return data.userId is string && data.userId == request.auth.uid &&
              data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
-             data.platform in ['WHATSAPP', 'INSTAGRAM', 'FACEBOOK', 'GOOGLE_BUSINESS', 'SMS_FLYER'] &&
+             data.platform in ['WHATSAPP', 'INSTAGRAM', 'YOUTUBE', 'FACEBOOK', 'GOOGLE_BUSINESS', 'SMS_FLYER'] &&
              data.campaignType in ['FLASH_SALE', 'NEW_ARRIVAL', 'FESTIVAL', 'LOYALTY', 'DAILY_SPECIAL', 'PRODUCT_SPOTLIGHT'] &&
              data.language is string && data.language.size() >= 1 && data.language.size() <= 30 &&
              data.offerBadge is string && data.offerBadge.size() <= 30 &&
              data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 2000 &&
              data.callToAction is string && data.callToAction.size() <= 160 &&
              data.hashtags is list && data.hashtags.size() <= 10 &&
-             (data.hashtags.size() == 0 || data.hashtags[0] is string) &&
+             validTag(data.hashtags, 0) && validTag(data.hashtags, 1) &&
+             validTag(data.hashtags, 2) && validTag(data.hashtags, 3) &&
+             validTag(data.hashtags, 4) && validTag(data.hashtags, 5) &&
+             validTag(data.hashtags, 6) && validTag(data.hashtags, 7) &&
+             validTag(data.hashtags, 8) && validTag(data.hashtags, 9) &&
              data.posterTheme in ['TERRACOTTA', 'SAFFRON', 'INDIGO', 'EMERALD'] &&
              data.shopNameSnapshot is string && data.shopNameSnapshot.size() <= 60 &&
              data.favorite is bool;
@@ -135,3 +143,4 @@ service cloud.firestore {
     }
   }
 }
+

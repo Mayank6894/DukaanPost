@@ -6,22 +6,29 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.net.Uri
+import android.provider.CalendarContract
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.core.content.FileProvider
 import com.example.model.PosterTheme
 import java.io.File
-import java.io.FileOutputStream
+
+enum class PosterFormat(val label: String, val width: Int, val height: Int) {
+    SQUARE("Square 1:1", 1080, 1080),
+    PORTRAIT("Feed 4:5", 1080, 1350),
+    STORY("Status / Reel 9:16", 1080, 1920)
+}
 
 object PosterShareHelper {
+    const val ATTRIBUTION = "Made with DukaanPost"
 
     fun copyToClipboard(context: Context, label: String, text: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -29,32 +36,13 @@ object PosterShareHelper {
     }
 
     fun formatShareableCopy(
-        title: String,
-        caption: String,
-        callToAction: String,
-        hashtags: List<String>,
-        shopName: String,
-        contactPhone: String
-    ): String = buildString {
-        if (title.isNotBlank()) {
-            appendLine(title)
-            appendLine()
-        }
-        appendLine(caption.trim())
-        if (callToAction.isNotBlank()) {
-            appendLine()
-            appendLine(callToAction.trim())
-        }
-        if (shopName.isNotBlank() || contactPhone.isNotBlank()) {
-            appendLine()
-            val footer = listOf(shopName, contactPhone).filter { it.isNotBlank() }.joinToString(" • ")
-            appendLine(footer)
-        }
-        if (hashtags.isNotEmpty()) {
-            appendLine()
-            append(hashtags.joinToString(" "))
-        }
-    }
+        title: String, caption: String, callToAction: String,
+        hashtags: List<String>, shopName: String, contactPhone: String
+    ): String = listOf(
+        title.trim(), caption.trim(), callToAction.trim(),
+        listOf(shopName, contactPhone).filter { it.isNotBlank() }.joinToString(" • "),
+        hashtags.joinToString(" "), ATTRIBUTION
+    ).filter { it.isNotBlank() }.joinToString("\n\n")
 
     fun shareTextOnly(context: Context, text: String, subject: String) {
         val intent = Intent(Intent.ACTION_SEND).apply {
@@ -62,218 +50,136 @@ object PosterShareHelper {
             putExtra(Intent.EXTRA_SUBJECT, subject)
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        context.startActivity(Intent.createChooser(intent, "Share Campaign Copy"))
+        context.startActivity(Intent.createChooser(intent, "Share campaign"))
     }
 
-    fun renderAndSharePoster(
-        context: Context,
-        shopName: String,
-        city: String,
-        contactPhone: String,
-        offerBadge: String,
-        headline: String,
-        callToAction: String,
-        caption: String,
-        hashtags: List<String>,
-        theme: PosterTheme,
-        productBitmap: Bitmap?
-    ) {
-        val posterBitmap = renderPosterBitmap(
-            shopName = shopName,
-            city = city,
-            contactPhone = contactPhone,
-            offerBadge = offerBadge,
-            headline = headline,
-            callToAction = callToAction,
-            theme = theme,
-            productBitmap = productBitmap
-        )
-
-        val dir = File(context.cacheDir, "posters").apply { mkdirs() }
-        val file = File(dir, "dukaanpost_${System.currentTimeMillis()}.png")
-        FileOutputStream(file).use { out ->
-            posterBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+    /** Opens a calendar editor; the merchant decides the time and confirms saving. Never posts automatically. */
+    fun openCalendarReminder(context: Context, title: String, platform: String, text: String) {
+        val intent = Intent(Intent.ACTION_INSERT).apply {
+            data = CalendarContract.Events.CONTENT_URI
+            putExtra(CalendarContract.Events.TITLE, "Post to $platform: $title")
+            putExtra(CalendarContract.Events.DESCRIPTION, "Open DukaanPost and review before publishing.\n\n$text")
+            putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, System.currentTimeMillis() + 3600000L)
+            putExtra(CalendarContract.EXTRA_EVENT_END_TIME, System.currentTimeMillis() + 5400000L)
         }
+        context.startActivity(intent)
+    }
 
-        val uri: Uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            file
-        )
+    fun sharePoster(context: Context, bitmap: Bitmap, fullText: String) {
+        val dir = File(context.cacheDir, "posters").apply { mkdirs() }
+        // Remove expired exports, not recently shared files which another app may still be reading.
+        dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86400000L }?.forEach { it.delete() }
+        val file = File.createTempFile("dukaanpost_", ".png", dir)
+        file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        shareFile(context, file, "image/png", fullText)
+    }
 
-        val fullText = formatShareableCopy(
-            title = headline,
-            caption = caption,
-            callToAction = callToAction,
-            hashtags = hashtags,
-            shopName = shopName,
-            contactPhone = contactPhone
-        )
-
-        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "image/png"
+    fun shareFile(context: Context, file: File, mimeType: String, text: String) {
+        val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_TEXT, fullText)
+            putExtra(Intent.EXTRA_TEXT, text)
+            clipData = ClipData.newRawUri("DukaanPost export", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(shareIntent, "Share DukaanPost Poster"))
+        context.startActivity(Intent.createChooser(intent, "Share from DukaanPost"))
     }
 
-    private fun renderPosterBitmap(
-        shopName: String,
-        city: String,
-        contactPhone: String,
-        offerBadge: String,
-        headline: String,
-        callToAction: String,
-        theme: PosterTheme,
-        productBitmap: Bitmap?
+    /** Shared by the preview and PNG export, so framing and branding cannot diverge. */
+    fun renderPosterBitmap(
+        shopName: String, city: String, contactPhone: String, offerBadge: String,
+        headline: String, callToAction: String, theme: PosterTheme, productBitmap: Bitmap?,
+        format: PosterFormat = PosterFormat.PORTRAIT
     ): Bitmap {
-        val width = 1080
-        val height = 1350
+        val width = format.width
+        val height = format.height
+        val w = width.toFloat()
+        val h = height.toFloat()
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-
-        val (startColor, endColor, badgeBg, badgeFg) = when (theme) {
-            PosterTheme.TERRACOTTA -> Quad(0xFFC84B31.toInt(), 0xFF7D2314.toInt(), 0xFFFFEBC8.toInt(), 0xFF3A2300.toInt())
-            PosterTheme.SAFFRON -> Quad(0xFFE89B2D.toInt(), 0xFFB86209.toInt(), 0xFF1E2640.toInt(), 0xFFFFFFFF.toInt())
-            PosterTheme.INDIGO -> Quad(0xFF1E2640.toInt(), 0xFF0E1324.toInt(), 0xFFF6BD60.toInt(), 0xFF2B1B00.toInt())
-            PosterTheme.EMERALD -> Quad(0xFF1B7A57.toInt(), 0xFF0D4D36.toInt(), 0xFFFFF3D6.toInt(), 0xFF28200A.toInt())
+        val palette = when (theme) {
+            PosterTheme.TERRACOTTA -> intArrayOf(0xFFB84431.toInt(), 0xFF62261E.toInt(), 0xFFFFD6A8.toInt())
+            PosterTheme.SAFFRON -> intArrayOf(0xFFB35B0C.toInt(), 0xFF66340B.toInt(), 0xFFFFE4A6.toInt())
+            PosterTheme.INDIGO -> intArrayOf(0xFF4F46D5.toInt(), 0xFF121C43.toInt(), 0xFFB7F4EB.toInt())
+            PosterTheme.EMERALD -> intArrayOf(0xFF167B69.toInt(), 0xFF074B43.toInt(), 0xFFC8F5AE.toInt())
         }
-
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), startColor, endColor, Shader.TileMode.CLAMP)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, w, h, palette[0], palette[1], Shader.TileMode.CLAMP)
         }
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
-
-        // Subtle decorative circles
-        val decorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0x18FFFFFF
-        }
-        canvas.drawCircle(960f, 160f, 260f, decorPaint)
-        canvas.drawCircle(110f, 1190f, 220f, decorPaint)
-
-        // Inner cream frame card
-        val cardMargin = 72f
-        val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFFFFBF5.toInt()
-        }
-        val cardRect = RectF(cardMargin, cardMargin, width - cardMargin, height - cardMargin)
-        canvas.drawRoundRect(cardRect, 48f, 48f, cardPaint)
-
-        // Shop header
-        val shopPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = startColor
-            textSize = 38f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            letterSpacing = 0.04f
-        }
-        val displayShop = shopName.ifBlank { "My Local Dukaan" }.uppercase()
-        canvas.drawText(displayShop.take(28), cardMargin + 60f, cardMargin + 100f, shopPaint)
-
-        var cursorY = cardMargin + 145f
-
-        // Offer Badge Pill
+        canvas.drawRect(0f, 0f, w, h, paint)
+        paint.shader = null
+        paint.color = 0x18FFFFFF
+        canvas.drawCircle(w, 0f, 350f, paint)
+        canvas.drawCircle(0f, h, 300f, paint)
+        val card = RectF(48f, 48f, w - 48f, h - 48f)
+        paint.color = Color.WHITE
+        canvas.drawRoundRect(card, 46f, 46f, paint)
+        val x = 92f
+        val cw = width - 184
+        val ink = 0xFF15213C.toInt()
+        // Fixed bounded sections prevent headline / CTA / signature overlap.
+        fitText(canvas, shopName.ifBlank { "My Local Dukaan" }, x, 84f, cw, 84f, 44f, palette[0], true, 2)
+        var top = 196f
         if (offerBadge.isNotBlank()) {
-            val badgeTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = badgeFg
-                textSize = 34f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            }
-            val textBounds = Rect()
-            val badgeUpper = offerBadge.uppercase()
-            badgeTextPaint.getTextBounds(badgeUpper, 0, badgeUpper.length, textBounds)
-            val pillRect = RectF(
-                cardMargin + 60f,
-                cursorY,
-                cardMargin + 60f + textBounds.width() + 72f,
-                cursorY + 76f
-            )
-            val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = badgeBg }
-            canvas.drawRoundRect(pillRect, 38f, 38f, pillPaint)
-            canvas.drawText(badgeUpper, pillRect.left + 36f, pillRect.top + 50f, badgeTextPaint)
-            cursorY += 120f
+            paint.color = palette[2]
+            canvas.drawRoundRect(RectF(x, top, w - x, top + 84f), 26f, 26f, paint)
+            fitText(canvas, offerBadge, x + 24f, top + 15f, cw - 48, 54f, 40f, ink, true, 1)
+            top += 112f
         }
-
-        // Optional product image inside poster
+        val footerTop = h - 226f
+        val headHeight = if (productBitmap == null) (footerTop - top - 135f).coerceAtLeast(140f) else if (format == PosterFormat.STORY) 280f else 174f
         if (productBitmap != null) {
-            val imgTop = cursorY
-            val imgHeight = 420f
-            val imgRect = RectF(cardMargin + 60f, imgTop, width - cardMargin - 60f, imgTop + imgHeight)
-            val saveCount = canvas.save()
-            val clipPath = android.graphics.Path().apply {
-                addRoundRect(imgRect, 32f, 32f, android.graphics.Path.Direction.CW)
+            val end = footerTop - headHeight - 146f
+            if (end > top + 80f) {
+                val rect = RectF(x, top, w - x, end)
+                paint.color = 0xFFF3F5FA.toInt()
+                canvas.drawRoundRect(rect, 26f, 26f, paint)
+                val scale = minOf(rect.width() / productBitmap.width, rect.height() / productBitmap.height)
+                val dw = productBitmap.width * scale
+                val dh = productBitmap.height * scale
+                val dest = RectF(rect.centerX() - dw / 2, rect.centerY() - dh / 2, rect.centerX() + dw / 2, rect.centerY() + dh / 2)
+                canvas.drawBitmap(productBitmap, null, dest, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                top = end + 24f
             }
-            canvas.clipPath(clipPath)
-            val scale = maxOf(imgRect.width() / productBitmap.width, imgRect.height() / productBitmap.height)
-            val drawW = productBitmap.width * scale
-            val drawH = productBitmap.height * scale
-            val left = imgRect.centerX() - drawW / 2f
-            val top = imgRect.centerY() - drawH / 2f
-            canvas.drawBitmap(productBitmap, null, RectF(left, top, left + drawW, top + drawH), Paint(Paint.FILTER_BITMAP_FLAG))
-            canvas.restoreToCount(saveCount)
-            cursorY = imgTop + imgHeight + 48f
-        } else {
-            cursorY += 24f
         }
-
-        // Headline
-        val headlinePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF1C1917.toInt()
-            textSize = if (productBitmap != null) 62f else 76f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val contentWidth = (width - (cardMargin + 60f) * 2).toInt()
-        val headlineLayout = StaticLayout.Builder
-            .obtain(headline, 0, headline.length, headlinePaint, contentWidth)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setMaxLines(4)
-            .build()
-        canvas.save()
-        canvas.translate(cardMargin + 60f, cursorY)
-        headlineLayout.draw(canvas)
-        canvas.restore()
-        cursorY += headlineLayout.height + 36f
-
-        // Call to Action
-        if (callToAction.isNotBlank()) {
-            val ctaPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFF57534E.toInt()
-                textSize = 38f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            }
-            val ctaLayout = StaticLayout.Builder
-                .obtain(callToAction, 0, callToAction.length, ctaPaint, contentWidth)
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setMaxLines(3)
-                .build()
-            canvas.save()
-            canvas.translate(cardMargin + 60f, cursorY)
-            ctaLayout.draw(canvas)
-            canvas.restore()
-        }
-
-        // Bottom contact footer strip
-        val footerRect = RectF(
-            cardMargin + 40f,
-            height - cardMargin - 140f,
-            width - cardMargin - 40f,
-            height - cardMargin - 40f
-        )
-        val footerBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = startColor }
-        canvas.drawRoundRect(footerRect, 24f, 24f, footerBgPaint)
-
-        val footerText = listOf(contactPhone, city).filter { it.isNotBlank() }.joinToString("  •  ")
-            .ifBlank { "Crafted with DukaanPost" }
-        val footerTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFFFFFFF.toInt()
-            textSize = 32f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        canvas.drawText(footerText.take(40), footerRect.left + 36f, footerRect.top + 62f, footerTextPaint)
-
+        fitText(canvas, headline, x, top, cw, headHeight, if (productBitmap == null) 98f else 70f, ink, true, 5)
+        fitText(canvas, callToAction, x, footerTop - 112f, cw, 100f, 38f, 0xFF48536B.toInt(), false, 3)
+        paint.color = palette[1]
+        canvas.drawRoundRect(RectF(x, footerTop, w - x, h - 112f), 24f, 24f, paint)
+        val contact = listOf(contactPhone, city).filter { it.isNotBlank() }.joinToString(" • ")
+        fitText(canvas, contact.ifBlank { "Visit us today" }, x + 24f, footerTop + 19f, cw - 48, 76f, 36f, Color.WHITE, true, 2)
+        fitText(canvas, ATTRIBUTION, x, h - 100f, cw, 42f, 28f, 0xFF58647A.toInt(), false, 1)
         return bitmap
     }
 
-    private data class Quad(val a: Int, val b: Int, val c: Int, val d: Int)
+    private fun fitText(canvas: Canvas, text: String, x: Float, y: Float, width: Int,
+                        height: Float, maxSize: Float, color: Int, bold: Boolean, maxLines: Int) {
+        if (text.isBlank()) return
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            typeface = Typeface.create(Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
+        }
+        var size = maxSize
+        var layout: StaticLayout
+        while (true) {
+            paint.textSize = size
+            layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setIncludePad(true)
+                .build()
+            if (layout.height <= height && layout.lineCount <= maxLines) break
+            if (size <= 17f) {
+                layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
+                    .setMaxLines(maxLines).setEllipsize(android.text.TextUtils.TruncateAt.END).build()
+                break
+            }
+            size -= 2f
+        }
+        canvas.save()
+        canvas.clipRect(x, y, x + width, y + height)
+        canvas.translate(x, y)
+        layout.draw(canvas)
+        canvas.restore()
+    }
 }
