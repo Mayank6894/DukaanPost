@@ -28,4 +28,31 @@ class WorkspaceDataTest {
         assertNull(blank.current)
         assertFalse(LocalCampaign().hasContent)
     }
+    @Test fun newAndResumePreserveIndependentDraftAndStep() {
+        val initial=WorkspaceData().newDraft()
+        val first=initial.current!!.copy(brief="Shirt",wizardStep=3)
+        val stored=initial.copy(campaigns=listOf(first))
+        val newer=stored.newDraft()
+        assertNotEquals(first.id,newer.activeId)
+        assertEquals(1,newer.current!!.resumeStep)
+        assertTrue(newer.current!!.brief.isEmpty())
+        val resumed=newer.openDraft(first.id)
+        val reloaded=json.decodeFromString<WorkspaceData>(json.encodeToString(WorkspaceData.serializer(),resumed))
+        assertEquals("Shirt",reloaded.current!!.brief)
+        assertEquals(3,reloaded.current!!.resumeStep)
+        assertEquals(2,reloaded.campaigns.size)
+    }
+    @Test fun emptyScratchDraftIsNotDuplicated() {
+        val first=WorkspaceData().newDraft()
+        val second=first.newDraft()
+        assertNotEquals(first.activeId,second.activeId)
+        assertEquals(1,second.campaigns.size)
+    }
+    @Test fun invalidReviewStepIsClamped() {
+        val c=LocalCampaign(wizardStep=5)
+        assertEquals(4,c.resumeStep)
+        assertEquals(1,LocalCampaign(wizardStep=-4).resumeStep)
+    }
+    @Test(expected=IllegalArgumentException::class)
+    fun missingDraftIsRejected() { WorkspaceData().newDraft().openDraft("missing") }
 }

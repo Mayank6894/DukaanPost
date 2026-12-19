@@ -24,8 +24,10 @@ const val MAX_CAMPAIGN_PHOTOS = 5
     val photos: List<LocalPhoto> = emptyList(),
     val results: List<GeneratedCampaignDraft> = emptyList(),
     val shared: List<String> = emptyList(), val confirmed: List<String> = emptyList(),
-    val updated: Long = System.currentTimeMillis()
+    val updated: Long = System.currentTimeMillis(),
+    val wizardStep: Int = 0
 ) {
+    val resumeStep get() = if (wizardStep == 0) { if (results.isEmpty()) 1 else 5 } else wizardStep.coerceIn(1, if (results.isEmpty()) 4 else 5)
     val name get() = results.firstOrNull()?.title ?: brief.lineSequence().firstOrNull()?.trim()?.take(60)?.ifBlank { null } ?: "Untitled campaign"
     val hasContent get() = brief.isNotBlank() || offer.isNotBlank() || photos.isNotEmpty() || results.isNotEmpty()
 }
@@ -45,6 +47,16 @@ const val MAX_CAMPAIGN_PHOTOS = 5
     val brand: LocalBrand = LocalBrand()
 ) {
     val current get() = campaigns.firstOrNull { it.id == activeId }
+    fun newDraft(seed: LocalCampaign = LocalCampaign()): WorkspaceData {
+        val kept = campaigns.filter { it.hasContent || it.id != activeId }
+        require(kept.size < 100) { "Delete an old draft before creating more." }
+        val next = seed.copy(id = UUID.randomUUID().toString(), updated = System.currentTimeMillis())
+        return copy(activeId = next.id, campaigns = kept + next)
+    }
+    fun openDraft(id: String): WorkspaceData {
+        require(campaigns.any { it.id == id }) { "Draft unavailable." }
+        return copy(activeId = id)
+    }
 }
 
 /** Private, account-scoped workspace. Cloud saved posts remain unchanged; photos never sync implicitly. */
@@ -73,17 +85,10 @@ class LocalWorkspace(context: Context, uid: String) {
         persist(d.copy(campaigns = d.campaigns.map { if (it.id == next.id) next else it }))
     }
     fun newCampaign(seed: LocalCampaign = LocalCampaign()) {
-        val d = _state.value
-        // A blank auto-created scratch draft does not clutter the library.
-        val kept = d.campaigns.filter { it.hasContent || it.id != d.activeId }
-        require(kept.size < 100) { "Delete an old draft before creating more." }
-        val next = seed.copy(id = UUID.randomUUID().toString(), updated = System.currentTimeMillis())
-        persist(d.copy(activeId = next.id, campaigns = kept + next))
+        persist(_state.value.newDraft(seed))
     }
     fun open(id: String) {
-        val d = _state.value
-        require(d.campaigns.any { it.id == id })
-        persist(d.copy(activeId = id))
+        persist(_state.value.openDraft(id))
     }
     fun remove(id: String) {
         val d = _state.value

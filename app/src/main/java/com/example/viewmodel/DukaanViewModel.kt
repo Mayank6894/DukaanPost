@@ -42,6 +42,7 @@ import kotlinx.coroutines.launch
 
 private const val TAG = "DukaanViewModel"
 private const val STOP_TIMEOUT_MILLIS = 5000L
+data class BriefSuggestion(val campaignId: String, val original: String, val improved: String, val fromAi: Boolean)
 
 class DukaanViewModel(
     private val repository: CampaignRepository,
@@ -137,6 +138,10 @@ class DukaanViewModel(
     val photoBusy = _photoBusy.asStateFlow()
     private val _assistantBusy = MutableStateFlow(false)
     val assistantBusy = _assistantBusy.asStateFlow()
+    private val _briefSuggestion = MutableStateFlow<BriefSuggestion?>(null)
+    val briefSuggestion = _briefSuggestion.asStateFlow()
+    private val _briefError = MutableStateFlow("")
+    val briefError = _briefError.asStateFlow()
 
     init { restoreWorkspace() }
 
@@ -151,6 +156,8 @@ class DukaanViewModel(
     }
 
     fun restoreWorkspace() {
+        _briefSuggestion.value = null
+        _briefError.value = ""
         val local = workspace.active
         _drafts.value = local.results
         editingGenerated = true
@@ -160,12 +167,18 @@ class DukaanViewModel(
         _generationNote.value = ""
     }
 
+    fun setWizardStep(step: Int) {
+        val active = workspace.active
+        val valid = step.coerceIn(1, if (active.results.isEmpty()) 4 else 5)
+        if (active.wizardStep != valid) workspace.updateActive { it.copy(wizardStep = valid) }
+    }
+
     fun editForm(edit: (LocalCampaign) -> LocalCampaign) {
         if (_generationState.value is AiGenState.Loading || _generationState.value is AiGenState.Streaming) return
         val old = workspace.active
         val next = edit(old)
         if (next == old) return
-        workspace.updateActive { next.copy(results = emptyList(), shared = emptyList(), confirmed = emptyList()) }
+        workspace.updateActive { next.copy(results = emptyList(), shared = emptyList(), confirmed = emptyList(), wizardStep = next.resumeStep.coerceAtMost(4)) }
         _drafts.value = emptyList()
         _selectedDraft.value = null
         _generationState.value = AiGenState.Idle
@@ -263,34 +276,38 @@ class DukaanViewModel(
         workspace.updateActive { c -> c.copy(photos = listOf(c.photos[index]) + c.photos.filterIndexed { i, _ -> i != index }, shared = emptyList(), confirmed = emptyList()) }
         refreshPhotos(); notifyMessage("Cover photo updated.")
     }
-    fun applyPhoto(index: Int, edited: Bitmap?) {
-        if (_photoBusy.value || index !in workspace.active.photos.indices) return
+    fun applyPhoto(index: Int, edited: Bitmap?, onComplete: (Boolean) -> Unit = {}) {
+        if (_photoBusy.value || index !in workspace.active.photos.indices) { onComplete(false); return }
         val campaignId = workspace.active.id
         val previous = workspace.active.photos[index]
         _photoBusy.value = true
         viewModelScope.launch {
+            var saved = false
             try {
                 val path = if (edited == null) "" else withContext(Dispatchers.IO) { workspace.saveBitmap(edited, png = true) }
                 if (workspace.active.id == campaignId && workspace.active.photos.getOrNull(index) == previous) {
                     workspace.updateActive { c -> c.copy(photos = c.photos.mapIndexed { i, photo -> if (i == index) photo.copy(edited = path) else photo }, shared = emptyList(), confirmed = emptyList()) }
                     refreshPhotos(); workspace.pruneMedia(); notifyMessage(if (edited == null) "Original restored." else "Photo updated.")
-                }
+                    saved = true
+                } else notifyMessage("Photo changed; reopen the editor and retry.")
             } catch (e: CancellationException) { throw e }
               catch (_: Exception) { notifyMessage("Could not save edited photo.") }
-            finally { _photoBusy.value = false }
+            finally { _photoBusy.value = false; onComplete(saved) }
         }
     }
-    fun newLocalCampaign() {
-        if (_photoBusy.value || _generationState.value is AiGenState.Loading || _generationState.value is AiGenState.Streaming) { notifyMessage("Wait for the current task."); return }
-        runCatching {
+    fun newLocalCampaign(): Boolean {
+        if (_photoBusy.value || _assistantBusy.value || _generationState.value is AiGenState.Loading || _generationState.value is AiGenState.Streaming) { notifyMessage("Wait for the current task."); return false }
+        return runCatching {
             val profile = (shopProfileState.value as? UiState.Success)?.data
             workspace.newCampaign(LocalCampaign(language = PostLanguage.fromLabel(profile?.preferredLanguage), tone = BrandTone.fromLabel(profile?.brandTone)))
             restoreWorkspace()
-        }.onFailure { notifyMessage(it.message ?: "Cannot create a draft.") }
+            notifyMessage("New campaign ready.")
+            true
+        }.getOrElse { notifyMessage(it.message ?: "Cannot create a draft."); false }
     }
     fun openLocalCampaign(id: String): Boolean {
         if (_photoBusy.value || _assistantBusy.value || _generationState.value is AiGenState.Loading || _generationState.value is AiGenState.Streaming) { notifyMessage("Wait for the current task."); return false }
-        return runCatching { workspace.open(id); restoreWorkspace(); true }.getOrElse { notifyMessage("Draft unavailable."); false }
+        return runCatching { workspace.open(id); restoreWorkspace(); notifyMessage("Draft resumed."); true }.getOrElse { notifyMessage("Draft unavailable."); false }
     }
     fun useLocalProduct(product: LocalProduct): Boolean {
         if (_photoBusy.value || _assistantBusy.value || _generationState.value is AiGenState.Loading || _generationState.value is AiGenState.Streaming) { notifyMessage("Wait for the current task."); return false }
@@ -301,19 +318,49 @@ class DukaanViewModel(
         if (!workspace.active.hasContent) { notifyMessage("Add product information or photos first."); return }
         workspace.updateActive { it }; notifyMessage("Draft saved on this device.")
     }
+    fun formatBriefLocally(brief: String) {
+        if (_assistantBusy.value || brief.isBlank()) return
+        val lines = brief.trim().lineSequence().filter { it.isNotBlank() }.map { it.trim() }.toList()
+        val formatted = lines.joinToString("\n") { if (it.startsWith("• ")) it else "• $it" }
+        _briefSuggestion.value = BriefSuggestion(workspace.active.id, brief, if (formatted.length <= 1500) formatted else brief, false)
+        _briefError.value = ""
+    }
+
+    fun dismissBriefSuggestion() { _briefSuggestion.value = null }
+    fun acceptBriefSuggestion() {
+        val suggestion = _briefSuggestion.value ?: return
+        if (workspace.active.id == suggestion.campaignId && workspace.active.brief == suggestion.original) {
+            editForm { it.copy(brief = suggestion.improved) }
+            notifyMessage(if (suggestion.fromAi) "AI suggestion applied. Check facts and offers." else "Local formatting applied.")
+        } else notifyMessage("Brief changed. Try again.")
+        dismissBriefSuggestion()
+    }
+
     fun improveBrief(brief: String) {
         if (_assistantBusy.value || brief.isBlank()) return
+        val service = aiService ?: run { formatBriefLocally(brief); return }
         val id = workspace.active.id
+        _briefError.value = ""
         _assistantBusy.value = true
         viewModelScope.launch {
             try {
-                val result = aiService?.organizeBrief(brief) ?: brief.trim().lineSequence().filter { it.isNotBlank() }.joinToString("\n") { "• " + it.trim() }
+                val result = service.organizeBrief(brief)
                 if (workspace.active.id == id && workspace.active.brief == brief) {
-                    editForm { it.copy(brief = result.take(1500)) }
-                    notifyMessage(if (aiService == null) "Preview: locally formatted brief." else "AI organized your brief. Verify every fact and offer before generating.")
+                    _briefSuggestion.value = BriefSuggestion(id, brief, result, true)
                 }
+            } catch (e: TimeoutCancellationException) {
+                _briefError.value = "AI request timed out. Retry or use local formatting."
             } catch (e: CancellationException) { throw e }
-              catch (_: Exception) { notifyMessage("AI assistant unavailable. You can still enter details manually.") }
+              catch (e: Exception) {
+                val msg = e.message.orEmpty().lowercase()
+                _briefError.value = when {
+                    e is com.google.firebase.ai.type.QuotaExceededException -> "AI usage limit reached. Retry later or format locally."
+                    e is com.google.firebase.ai.type.RequestTimeoutException -> "AI request timed out. Retry or format locally."
+                    "app check" in msg || "403" in msg || "401" in msg || "permission" in msg -> "AI access could not be verified. Owner: check AI connection in Plans. You can format locally."
+                    e is IllegalArgumentException -> "AI response could not be verified against your original details. Nothing changed. Retry or format locally."
+                    else -> "AI connection unavailable. Check internet and retry, or format locally."
+                }
+            }
             finally { _assistantBusy.value = false }
         }
     }
@@ -366,7 +413,7 @@ class DukaanViewModel(
                     callToAction = "Contact the shop for details.", hashtags = emptyList(), marketingTip = "Offline preview template — not Gemini-generated.",
                     platform = platform, campaignType = campaignType, language = language) }
                 _drafts.value = result.map { it.copy(offerBadge = confirmedOffer.trim().take(30), posterTheme = PosterTheme.entries.firstOrNull { theme -> theme.label == workspace.state.value.brand.accent } ?: it.posterTheme) }
-                if (workspace.active.id == localId) workspace.updateActive { it.copy(results = _drafts.value, shared = emptyList(), confirmed = emptyList()) }
+                if (workspace.active.id == localId) workspace.updateActive { it.copy(results = _drafts.value, shared = emptyList(), confirmed = emptyList(), wizardStep = if (_drafts.value.isEmpty()) 4 else 5) }
                 val first = _drafts.value.firstOrNull()
                 if (first == null) {
                     _generationState.value = AiGenState.Error("No suitable campaign was returned. Try a clear, lawful product brief.")

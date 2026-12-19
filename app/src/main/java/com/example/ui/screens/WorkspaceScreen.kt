@@ -77,7 +77,7 @@ fun WorkspaceScreen(vm: DukaanViewModel, initialTab: String, onEditor:()->Unit, 
         FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("Drafts","Products","Calendar","Brand Kit","Social").forEach{item->FilterChip(tab==item,{tab=item},{Text(item)})}}
         when(tab){
             "Drafts"->{
-                Button({vm.newLocalCampaign();onEditor()},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("New campaign")}
+                Button({if(vm.newLocalCampaign())onEditor()},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("New campaign")}
                 val campaigns=state.campaigns.filter{it.hasContent}.sortedByDescending{it.updated}
                 if(campaigns.isEmpty()) Text("No drafts yet. Start a campaign and your work will auto-save here.")
                 campaigns.forEach{c->

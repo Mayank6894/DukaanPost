@@ -246,6 +246,14 @@ private fun AuthenticatedDukaanShell(currentUserId: String, onTour: () -> Unit) 
         }
     }
 
+    fun openEditor() {
+        navController.navigate(StudioRoute) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = false }
+            launchSingleTop = true
+            restoreState = false
+        }
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
 
@@ -343,7 +351,8 @@ private fun AuthenticatedDukaanShell(currentUserId: String, onTour: () -> Unit) 
                             viewModel = dukaanViewModel,
                             onOpenPoster = { navigateTopLevel(PosterRoute) },
                             onOpenShopProfile = { navigateTopLevel(ShopRoute) },
-                            onOpenWorkspace = { navController.navigate(WorkspaceRoute()) }
+                            onOpenWorkspace = { navController.navigate(WorkspaceRoute()) },
+                            onOpenCalendar = { navController.navigate(WorkspaceRoute("Calendar")) }
                         )
                     }
                     composable<PosterRoute> {
@@ -364,7 +373,7 @@ private fun AuthenticatedDukaanShell(currentUserId: String, onTour: () -> Unit) 
                     }
                     composable<WorkspaceRoute> { entry ->
                         WorkspaceScreen(dukaanViewModel, entry.toRoute<WorkspaceRoute>().tab,
-                            onEditor = { navigateTopLevel(StudioRoute) },
+                            onEditor = { openEditor() },
                             onShop = { navigateTopLevel(ShopRoute) },
                             onBack = { navController.popBackStack() })
                     }

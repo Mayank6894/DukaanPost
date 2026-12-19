@@ -109,7 +109,8 @@ fun StudioScreen(
     viewModel: DukaanViewModel,
     onOpenPoster: () -> Unit,
     onOpenShopProfile: () -> Unit,
-    onOpenWorkspace: () -> Unit = {}
+    onOpenWorkspace: () -> Unit = {},
+    onOpenCalendar: () -> Unit = onOpenWorkspace
 ) {
     val context = LocalContext.current
     val shopState by viewModel.shopProfileState.collectAsStateWithLifecycle()
@@ -125,6 +126,8 @@ fun StudioScreen(
     val photos by viewModel.photoState.collectAsStateWithLifecycle()
     val photoBusy by viewModel.photoBusy.collectAsStateWithLifecycle()
     val assistantBusy by viewModel.assistantBusy.collectAsStateWithLifecycle()
+    val briefSuggestion by viewModel.briefSuggestion.collectAsStateWithLifecycle()
+    val briefError by viewModel.briefError.collectAsStateWithLifecycle()
     val briefText = active.brief
     val confirmedOffer = active.offer
     var safeInputConfirmed by remember(active.id) { mutableStateOf(false) }
@@ -145,10 +148,9 @@ fun StudioScreen(
     var showAssistantConsent by remember { mutableStateOf(false) }
     var showPublish by remember { mutableStateOf(false) }
     var showSchedule by remember { mutableStateOf(false) }
-    var step by rememberSaveable(active.id) { mutableStateOf(if (active.results.isNotEmpty()) 5 else 1) }
+    val step = active.resumeStep
     val scroll = rememberScrollState()
-    LaunchedEffect(step) { scroll.scrollTo(0) }
-    LaunchedEffect(genState) { if (genState is AiGenState.Success) step = 5 }
+    LaunchedEffect(step, active.id) { scroll.scrollTo(0) }
 
     var scrollToResult by remember { mutableStateOf(false) }
     var resultOffset by remember { mutableStateOf(0) }
@@ -178,8 +180,8 @@ fun StudioScreen(
         val ref = active.photos.getOrNull(index)
         if (bitmap != null && ref != null) {
             val original = remember(ref.original) { viewModel.workspace.bitmap(ref.original) ?: bitmap }
-            PhotoStudioDialog(bitmap, original, onDismiss = { editingIndex = null }, onApply = {
-                viewModel.applyPhoto(index, it); editingIndex = null
+            PhotoStudioDialog(bitmap, original, onDismiss = { editingIndex = null }, onApply = { edited, done ->
+                viewModel.applyPhoto(index, edited) { success -> done(success); if (success) editingIndex = null }
             })
         }
     }
@@ -189,8 +191,21 @@ fun StudioScreen(
         confirmButton={TextButton({showAssistantConsent=false;viewModel.improveBrief(briefText)}){Text("Confirm and improve")}},
         dismissButton={TextButton({showAssistantConsent=false}){Text("Cancel")}}
     )
+    briefSuggestion?.let { suggestion ->
+        AlertDialog(
+            onDismissRequest={viewModel.dismissBriefSuggestion()},
+            title={Text(if(suggestion.fromAi) "Review AI suggestion" else "Review local formatting")},
+            text={Column(Modifier.heightIn(max=340.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                Text("Original",style=MaterialTheme.typography.titleSmall); Text(suggestion.original)
+                Text("Suggested",style=MaterialTheme.typography.titleSmall); Text(suggestion.improved)
+                Text("Check prices and all product facts before using.",style=MaterialTheme.typography.bodySmall)
+            }},
+            confirmButton={TextButton({viewModel.acceptBriefSuggestion()}){Text("Use suggestion")}},
+            dismissButton={TextButton({viewModel.dismissBriefSuggestion()}){Text("Keep original")}}
+        )
+    }
     if(showPublish) PublishReviewDialog(viewModel,shopProfile,{showPublish=false})
-    if(showSchedule) ScheduleCampaignDialog(viewModel,{showSchedule=false},onOpenWorkspace)
+    if(showSchedule) ScheduleCampaignDialog(viewModel,{showSchedule=false},onOpenCalendar)
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -268,9 +283,13 @@ fun StudioScreen(
                         },enabled=!busy) {
                             Icon(Icons.Rounded.Mic,null,Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Speak details")
                         }
-                        FilledTonalButton({showAssistantConsent=true},enabled=!busy&&briefText.isNotBlank()){
-                            Icon(Icons.Rounded.AutoAwesome,null,Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(if(assistantBusy) "Organizing…" else "AI improve")
+                        FilledTonalButton({if(com.example.BuildConfig.OFFLINE_PREVIEW) viewModel.formatBriefLocally(briefText) else showAssistantConsent=true},enabled=!busy&&briefText.isNotBlank()){
+                            Icon(Icons.Rounded.AutoAwesome,null,Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(if(assistantBusy) "Organizing…" else if(com.example.BuildConfig.OFFLINE_PREVIEW) "Format details" else "AI improve")
                         }
+                    }
+                    if(briefError.isNotBlank()){
+                        Text(briefError,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+                        TextButton({viewModel.formatBriefLocally(briefText)},enabled=!busy&&briefText.isNotBlank()){Text("Format locally (no AI)")}
                     }
                     Text("Voice uses your device's speech service. Check all numbers before continuing.",style=MaterialTheme.typography.bodySmall)
                     }
@@ -441,14 +460,14 @@ fun StudioScreen(
                     }
                     }
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        if(step>1) OutlinedButton({step--},modifier=Modifier.weight(1f),enabled=!busy){Text("Back")}
-                        if(step<4) Button({step++},modifier=Modifier.weight(1f),enabled=!busy&&(step!=3||selectedPlatforms.isNotEmpty())){Text("Next")}
+                        if(step>1) OutlinedButton({viewModel.setWizardStep(step - 1)},modifier=Modifier.weight(1f),enabled=!busy){Text("Back")}
+                        if(step<4) Button({viewModel.setWizardStep(step + 1)},modifier=Modifier.weight(1f),enabled=!busy&&(step!=3||selectedPlatforms.isNotEmpty())){Text("Next")}
                     }
                     if(step<4) OutlinedButton({viewModel.saveLocalDraft();onOpenWorkspace()},modifier=Modifier.fillMaxWidth(),enabled=!busy&&active.hasContent){Text("Save Draft")}
-                    if(step==4 && active.results.isNotEmpty() && !busy) TextButton({step=5}){Text("Review existing results")}
+                    if(step==4 && active.results.isNotEmpty() && !busy) TextButton({viewModel.setWizardStep(5)}){Text("Review existing results")}
                 }
             }
-            if(step==5 && genState !is AiGenState.Success) Button({step=4}){Text("Back to campaign")}
+            if(step==5 && genState !is AiGenState.Success) Button({viewModel.setWizardStep(4)}){Text("Back to campaign")}
 
             if (generationNote.isNotBlank()) {
                 Text(generationNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -499,7 +518,7 @@ fun StudioScreen(
                     ) {
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                             Text("Your campaigns",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
-                            TextButton({step=4}){Text("Edit inputs")}
+                            TextButton({viewModel.setWizardStep(4)}){Text("Edit inputs")}
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             drafts.forEach { draft ->
