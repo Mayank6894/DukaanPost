@@ -17,7 +17,8 @@ import com.example.viewmodel.DukaanViewModel
 fun PhotoVariantsDialog(vm: DukaanViewModel,index:Int,photo:LocalPhoto,onClose:()->Unit) {
     AlertDialog(onDismissRequest=onClose,title={Text("Choose product design")},text={
         Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
-            Text("Choose one of six designs, or add another design to your campaign (up to five campaign photos). Your original photo is retained. AI cutouts are labelled explicitly.")
+            Text("Choose one, several, or all six local studio designs. Your original photo is retained. These are layouts, not generated AI photoshoots.")
+            Button({if(vm.useAllDesigns(index))onClose()},modifier=Modifier.fillMaxWidth(),enabled=photo.variants.isNotEmpty()){Text("Use all designs")}
             photo.variants.chunked(2).forEach { pair ->
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     pair.forEach { variant ->
@@ -25,7 +26,7 @@ fun PhotoVariantsDialog(vm: DukaanViewModel,index:Int,photo:LocalPhoto,onClose:(
                         OutlinedCard(Modifier.weight(1f)) {
                             bitmap?.let { Image(it.asImageBitmap(),variant.label,Modifier.fillMaxWidth().height(110.dp),contentScale=ContentScale.Fit) }
                             Text(variant.label,Modifier.padding(horizontal=6.dp),style=MaterialTheme.typography.labelMedium)
-                            TextButton({vm.useVariant(index,variant);onClose()},modifier=Modifier.fillMaxWidth(),enabled=bitmap!=null){Text("Use design")}
+                            TextButton({if(vm.useVariant(index,variant))onClose()},modifier=Modifier.fillMaxWidth(),enabled=bitmap!=null){Text("Use design")}
                             TextButton({vm.addVariantToCampaign(index,variant)},modifier=Modifier.fillMaxWidth(),enabled=bitmap!=null){Text("Add another")}
                         }
                     }

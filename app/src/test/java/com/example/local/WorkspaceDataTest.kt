@@ -55,4 +55,31 @@ class WorkspaceDataTest {
     }
     @Test(expected=IllegalArgumentException::class)
     fun missingDraftIsRejected() { WorkspaceData().newDraft().openDraft("missing") }
+    @Test fun allSixDesignsRetainOriginalAndInvalidateOldResults() {
+        val photo=LocalPhoto("original.jpg", variants=(1..6).map{LocalVariant("Design $it","variant$it.jpg")})
+        val result=GeneratedCampaignDraft("New arrival","₹499","Confirmed shirt offer","Visit",emptyList(),"",MarketingPlatform.WHATSAPP,CampaignType.NEW_ARRIVAL,PostLanguage.HINGLISH)
+        val c=LocalCampaign(photos=listOf(photo),results=listOf(result),shared=listOf("WHATSAPP"),confirmed=listOf("WHATSAPP"),wizardStep=5,selectedPlatform="WHATSAPP")
+        val next=c.withAllDesigns(0)
+        assertEquals(6,next.photos.size)
+        assertTrue(next.photos.all{it.original=="original.jpg"})
+        assertEquals(6,next.photos.map{it.current}.distinct().size)
+        assertTrue(next.results.isEmpty())
+        assertTrue(next.confirmed.isEmpty())
+        assertEquals(4,next.resumeStep)
+        assertEquals("",next.selectedPlatform)
+    }
+    @Test fun allDesignsCannotSilentlyDiscardOtherProducts() {
+        val photo=LocalPhoto("original.jpg",variants=(1..6).map{LocalVariant("Design $it","variant$it.jpg")})
+        val c=LocalCampaign(photos=listOf(photo,LocalPhoto("other.jpg")))
+        assertTrue(runCatching{c.withAllDesigns(0)}.isFailure)
+        assertEquals(2,c.photos.size)
+    }
+    @Test fun selectedPlatformSurvivesRoundTrip() {
+        val a=GeneratedCampaignDraft("New arrival","₹499","Confirmed shirt offer","Visit",emptyList(),"",MarketingPlatform.WHATSAPP,CampaignType.NEW_ARRIVAL,PostLanguage.HINGLISH)
+        val b=a.copy(platform=MarketingPlatform.INSTAGRAM)
+        val c=LocalCampaign(results=listOf(a,b),selectedPlatform=b.platform.name,wizardStep=5)
+        val restored=json.decodeFromString<LocalCampaign>(json.encodeToString(LocalCampaign.serializer(),c))
+        assertEquals(b,restored.selectedResult)
+        assertEquals(5,restored.resumeStep)
+    }
 }

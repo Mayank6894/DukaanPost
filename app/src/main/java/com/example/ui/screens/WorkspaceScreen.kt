@@ -201,7 +201,7 @@ fun WorkspaceScreen(vm: DukaanViewModel, initialTab: String, onEditor:()->Unit, 
             OutlinedTextField(p.wholesale,{p=p.copy(wholesale=it.take(40))},label={Text("Wholesale price")})
             OutlinedTextField(p.description,{p=p.copy(description=it.take(1000))},label={Text("Description")})
             OutlinedTextField(p.variants,{p=p.copy(variants=it.take(200))},label={Text("Colours / sizes")})
-            OutlinedButton({picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},enabled=!busy&&p.photos.size<MAX_CAMPAIGN_PHOTOS){Text("Add photos (${p.photos.size}/5)")}
+            OutlinedButton({picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},enabled=!busy&&p.photos.size<MAX_CAMPAIGN_PHOTOS){Text("Add photos (${p.photos.size}/$MAX_CAMPAIGN_PHOTOS)")}
             if(p.photos.isNotEmpty())FlowRow{p.photos.forEachIndexed{i,photo->
                 val bitmap=remember(photo){vm.workspace.bitmap(photo.current)}
                 Column(Modifier.width(75.dp)){bitmap?.let{Image(it.asImageBitmap(),null,Modifier.size(65.dp),contentScale=ContentScale.Crop)};TextButton({p=p.copy(photos=p.photos.filterIndexed{j,_->j!=i})},enabled=!busy){Text("Remove")}}

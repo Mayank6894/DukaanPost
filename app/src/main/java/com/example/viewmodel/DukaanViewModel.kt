@@ -116,6 +116,9 @@ class DukaanViewModel(
         _selectedDraft.value = draft
         _draftBitmap.value = generatedPhoto
         _generationState.value = AiGenState.Success(draft)
+        if (workspace.active.results.any { it.platform == platform } && workspace.active.selectedPlatform != platform.name) {
+            workspace.updateActive { it.copy(selectedPlatform = platform.name) }
+        }
     }
 
     private var generatedPhoto: Bitmap? = null
@@ -134,6 +137,8 @@ class DukaanViewModel(
     val workspaceState = workspace.state
     private val _photoState = MutableStateFlow<List<Bitmap>>(emptyList())
     val photoState = _photoState.asStateFlow()
+    private val _photoByPath = MutableStateFlow<Map<String, Bitmap>>(emptyMap())
+    val photoByPath = _photoByPath.asStateFlow()
     private val _photoBusy = MutableStateFlow(false)
     val photoBusy = _photoBusy.asStateFlow()
     private val _assistantBusy = MutableStateFlow(false)
@@ -146,7 +151,12 @@ class DukaanViewModel(
     init { restoreWorkspace() }
 
     private fun refreshPhotos() {
-        val list = workspace.active.photos.mapNotNull { workspace.bitmap(it.current) }
+        val refs = workspace.active.photos
+        val decoded = refs.map { it.current }.distinct().mapNotNull { path ->
+            (_photoByPath.value[path] ?: workspace.bitmap(path))?.let { path to it }
+        }.toMap()
+        _photoByPath.value = decoded
+        val list = refs.mapNotNull { decoded[it.current] }
         _photoState.value = list
         _attachedBitmap.value = CampaignPhotoTools.collage(list)
         if (editingGenerated) {
@@ -162,8 +172,8 @@ class DukaanViewModel(
         _drafts.value = local.results
         editingGenerated = true
         refreshPhotos()
-        _selectedDraft.value = local.results.firstOrNull()
-        _generationState.value = local.results.firstOrNull()?.let { AiGenState.Success(it) } ?: AiGenState.Idle
+        _selectedDraft.value = local.selectedResult
+        _generationState.value = local.selectedResult?.let { AiGenState.Success(it) } ?: AiGenState.Idle
         _generationNote.value = ""
     }
 
@@ -178,10 +188,11 @@ class DukaanViewModel(
         val old = workspace.active
         val next = edit(old)
         if (next == old) return
-        workspace.updateActive { next.copy(results = emptyList(), shared = emptyList(), confirmed = emptyList(), wizardStep = next.resumeStep.coerceAtMost(4)) }
+        workspace.updateActive { next.invalidateResults() }
         _drafts.value = emptyList()
         _selectedDraft.value = null
         _generationState.value = AiGenState.Idle
+        _generationNote.value = ""
     }
 
     suspend fun prepareProductPhoto(bitmap: Bitmap): LocalPhoto = withContext(Dispatchers.IO) {
@@ -208,27 +219,38 @@ class DukaanViewModel(
         } finally { if(cutout != null && cutout !== bitmap) cutout.recycle() }
     }
 
-    fun useVariant(index: Int, variant: LocalVariant) {
-        if (_photoBusy.value || index !in workspace.active.photos.indices) return
-        if (variant !in workspace.active.photos[index].variants) return
-        workspace.updateActive { c -> c.copy(photos=c.photos.mapIndexed { i,p -> if(i==index) p.copy(edited=variant.path) else p },shared=emptyList(),confirmed=emptyList()) }
-        refreshPhotos(); notifyMessage("Photo design selected.")
+    fun useVariant(index: Int, variant: LocalVariant): Boolean {
+        if (_photoBusy.value || index !in workspace.active.photos.indices || variant !in workspace.active.photos[index].variants || !workspace.hasMedia(variant.path)) { notifyMessage("Design unavailable. Retry or select a different design."); return false }
+        editForm { c -> c.copy(photos=c.photos.mapIndexed { i,p -> if(i==index) p.copy(edited=variant.path) else p },shared=emptyList(),confirmed=emptyList()) }
+        refreshPhotos(); notifyMessage("Photo design selected."); return true
     }
 
     fun addVariantToCampaign(index: Int, variant: LocalVariant) {
         val source=workspace.active.photos.getOrNull(index) ?: return
         if (_photoBusy.value || variant !in source.variants) return
-        if(workspace.active.photos.size>=MAX_CAMPAIGN_PHOTOS){notifyMessage("Campaign has five photos. Remove one first.");return}
+        if(workspace.active.photos.size>=MAX_CAMPAIGN_PHOTOS){notifyMessage("Campaign has six photos. Remove one first.");return}
         if(workspace.active.photos.any { it.current==variant.path }){notifyMessage("This design is already selected.");return}
-        workspace.updateActive { c->c.copy(photos=c.photos+source.copy(edited=variant.path),shared=emptyList(),confirmed=emptyList()) }
+        editForm { c->c.copy(photos=c.photos+source.copy(edited=variant.path),shared=emptyList(),confirmed=emptyList()) }
         refreshPhotos();notifyMessage("Design added to campaign.")
     }
 
+    fun useAllDesigns(index: Int): Boolean {
+        if (_photoBusy.value || _generationState.value is AiGenState.Loading || _generationState.value is AiGenState.Streaming) {
+            notifyMessage("Wait for the current task."); return false
+        }
+        return runCatching {
+            val next = workspace.active.withAllDesigns(index)
+            require(next.photos.all { workspace.hasMedia(it.current) }) { "A design file is missing; no photos were changed." }
+            editForm { next }
+            refreshPhotos(); notifyMessage("All designs selected. Your original photo is preserved.")
+            true
+        }.getOrElse { notifyMessage(it.message ?: "Could not select designs."); false }
+    }
     fun addPhotos(uris: List<Uri>) {
         if (_photoBusy.value) return
         val campaignId = workspace.active.id
         val remaining = MAX_CAMPAIGN_PHOTOS - workspace.active.photos.size
-        if (remaining <= 0) { notifyMessage("You can add up to five photos."); return }
+        if (remaining <= 0) { notifyMessage("You can add up to six photos."); return }
         _photoBusy.value = true
         viewModelScope.launch {
             try {
@@ -240,7 +262,7 @@ class DukaanViewModel(
                     }
                 }
                 if (workspace.active.id == campaignId && added.isNotEmpty()) {
-                    workspace.updateActive { it.copy(photos = (it.photos + added).take(MAX_CAMPAIGN_PHOTOS), shared = emptyList(), confirmed = emptyList()) }
+                    editForm { it.copy(photos = (it.photos + added).take(MAX_CAMPAIGN_PHOTOS), shared = emptyList(), confirmed = emptyList()) }
                     refreshPhotos()
                 }
                 notifyMessage(if (added.size == uris.size) "${added.size} photo(s) added — six design options each." else "${added.size} photo(s) added; remaining images could not be loaded or exceeded the limit.")
@@ -257,7 +279,7 @@ class DukaanViewModel(
             try {
                 val photo = withContext(Dispatchers.IO) { prepareProductPhoto(bitmap) }
                 if (workspace.active.id == id) {
-                    workspace.updateActive { it.copy(photos = it.photos + photo, shared = emptyList(), confirmed = emptyList()) }
+                    editForm { it.copy(photos = it.photos + photo, shared = emptyList(), confirmed = emptyList()) }
                     refreshPhotos()
                     notifyMessage("Camera photo added — six design options ready.")
                 }
@@ -268,12 +290,12 @@ class DukaanViewModel(
     }
     fun removePhoto(index: Int) {
         if (_photoBusy.value || index !in workspace.active.photos.indices) return
-        workspace.updateActive { c -> c.copy(photos = c.photos.filterIndexed { i, _ -> i != index }, shared = emptyList(), confirmed = emptyList()) }
+        editForm { c -> c.copy(photos = c.photos.filterIndexed { i, _ -> i != index }, shared = emptyList(), confirmed = emptyList()) }
         refreshPhotos(); workspace.pruneMedia(); notifyMessage("Photo removed.")
     }
     fun makeCover(index: Int) {
         if (index !in workspace.active.photos.indices) return
-        workspace.updateActive { c -> c.copy(photos = listOf(c.photos[index]) + c.photos.filterIndexed { i, _ -> i != index }, shared = emptyList(), confirmed = emptyList()) }
+        editForm { c -> c.copy(photos = listOf(c.photos[index]) + c.photos.filterIndexed { i, _ -> i != index }, shared = emptyList(), confirmed = emptyList()) }
         refreshPhotos(); notifyMessage("Cover photo updated.")
     }
     fun applyPhoto(index: Int, edited: Bitmap?, onComplete: (Boolean) -> Unit = {}) {
@@ -286,7 +308,7 @@ class DukaanViewModel(
             try {
                 val path = if (edited == null) "" else withContext(Dispatchers.IO) { workspace.saveBitmap(edited, png = true) }
                 if (workspace.active.id == campaignId && workspace.active.photos.getOrNull(index) == previous) {
-                    workspace.updateActive { c -> c.copy(photos = c.photos.mapIndexed { i, photo -> if (i == index) photo.copy(edited = path) else photo }, shared = emptyList(), confirmed = emptyList()) }
+                    editForm { c -> c.copy(photos = c.photos.mapIndexed { i, photo -> if (i == index) photo.copy(edited = path) else photo }, shared = emptyList(), confirmed = emptyList()) }
                     refreshPhotos(); workspace.pruneMedia(); notifyMessage(if (edited == null) "Original restored." else "Photo updated.")
                     saved = true
                 } else notifyMessage("Photo changed; reopen the editor and retry.")
@@ -413,7 +435,7 @@ class DukaanViewModel(
                     callToAction = "Contact the shop for details.", hashtags = emptyList(), marketingTip = "Offline preview template — not Gemini-generated.",
                     platform = platform, campaignType = campaignType, language = language) }
                 _drafts.value = result.map { it.copy(offerBadge = confirmedOffer.trim().take(30), posterTheme = PosterTheme.entries.firstOrNull { theme -> theme.label == workspace.state.value.brand.accent } ?: it.posterTheme) }
-                if (workspace.active.id == localId) workspace.updateActive { it.copy(results = _drafts.value, shared = emptyList(), confirmed = emptyList(), wizardStep = if (_drafts.value.isEmpty()) 4 else 5) }
+                if (workspace.active.id == localId) workspace.updateActive { it.copy(results = _drafts.value, shared = emptyList(), confirmed = emptyList(), wizardStep = if (_drafts.value.isEmpty()) 4 else 5, selectedPlatform = _drafts.value.firstOrNull()?.platform?.name.orEmpty()) }
                 val first = _drafts.value.firstOrNull()
                 if (first == null) {
                     _generationState.value = AiGenState.Error("No suitable campaign was returned. Try a clear, lawful product brief.")

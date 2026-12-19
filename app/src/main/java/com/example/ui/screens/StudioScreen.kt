@@ -124,7 +124,7 @@ fun StudioScreen(
 
     val localState by viewModel.workspaceState.collectAsStateWithLifecycle()
     val active = localState.current ?: return
-    val photos by viewModel.photoState.collectAsStateWithLifecycle()
+    val photosByPath by viewModel.photoByPath.collectAsStateWithLifecycle()
     val photoBusy by viewModel.photoBusy.collectAsStateWithLifecycle()
     val assistantBusy by viewModel.assistantBusy.collectAsStateWithLifecycle()
     val briefSuggestion by viewModel.briefSuggestion.collectAsStateWithLifecycle()
@@ -177,8 +177,8 @@ fun StudioScreen(
         }
     }
     editingIndex?.let { index ->
-        val bitmap = photos.getOrNull(index)
         val ref = active.photos.getOrNull(index)
+        val bitmap = ref?.let { photosByPath[it.current] }
         if (bitmap != null && ref != null) {
             val original = remember(ref.original) { viewModel.workspace.bitmap(ref.original) ?: bitmap }
             PhotoStudioDialog(bitmap, original, onDismiss = { editingIndex = null }, onApply = { edited, done ->
@@ -295,7 +295,7 @@ fun StudioScreen(
                     Text("Voice uses your device's speech service. Check all numbers before continuing.",style=MaterialTheme.typography.bodySmall)
                     }
                     if(step==2){
-                    Text("Product photos (${active.photos.size}/5)",style=MaterialTheme.typography.titleMedium)
+                    Text("Product photos (${active.photos.size}/$MAX_CAMPAIGN_PHOTOS)",style=MaterialTheme.typography.titleMedium)
                     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         OutlinedButton(onClick={photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},enabled=!busy&&active.photos.size<MAX_CAMPAIGN_PHOTOS,modifier=Modifier.testTag("pick_photo_button")){
                             Icon(Icons.Rounded.AddPhotoAlternate,null,Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Add photos")
@@ -305,13 +305,15 @@ fun StudioScreen(
                         }
                     }
                     if(photoBusy) { LinearProgressIndicator(modifier=Modifier.fillMaxWidth()); Text("Preparing product photos and design options…") }
-                    Text("Every new photo gets six studio designs. Background removal uses on-device AI when available; otherwise designs retain the original background.",style=MaterialTheme.typography.bodySmall)
-                    if(photos.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        photos.forEachIndexed { index, bitmap ->
+                    Text("Every new photo gets six local studio layouts (not generative photoshoots). Background removal uses on-device AI in the connected app when available.",style=MaterialTheme.typography.bodySmall)
+                    if(active.photos.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        active.photos.forEachIndexed { index, photo ->
+                            val bitmap = photosByPath[photo.current]
                             OutlinedCard(Modifier.width(138.dp)){
                                 Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                                     Box {
-                                        Image(bitmap.asImageBitmap(),"Product photo ${index+1}",Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(10.dp)),contentScale=ContentScale.Crop)
+                                        if(bitmap!=null) Image(bitmap.asImageBitmap(),"Product photo ${index+1}",Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(10.dp)),contentScale=ContentScale.Crop)
+                                        else Text("Photo unavailable. Remove or reselect.",Modifier.fillMaxWidth().height(96.dp),style=MaterialTheme.typography.bodySmall)
                                         Surface(modifier=Modifier.align(Alignment.TopEnd),shape=CircleShape,color=MaterialTheme.colorScheme.surface){
                                             IconButton({viewModel.removePhoto(index)},enabled=!busy,modifier=Modifier.size(32.dp).testTag("remove_photo_button")){
                                                 Icon(Icons.Rounded.Close,"Remove photo",Modifier.size(16.dp))
@@ -319,7 +321,7 @@ fun StudioScreen(
                                         }
                                     }
                                     TextButton({variantsIndex=index},enabled=!busy&&active.photos.getOrNull(index)?.variants?.isNotEmpty()==true,modifier=Modifier.fillMaxWidth()){Text("6 designs")}
-                                    TextButton({editingIndex=index},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("AI edit")}
+                                    TextButton({editingIndex=index},enabled=!busy&&bitmap!=null,modifier=Modifier.fillMaxWidth()){Text("AI edit")}
                                     TextButton({viewModel.makeCover(index)},enabled=!busy&&index!=0,modifier=Modifier.fillMaxWidth()){Text(if(index==0) "Cover" else "Make cover")}
                                 }
                             }

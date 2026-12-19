@@ -11,7 +11,7 @@ import com.example.model.*
 import java.io.File
 import java.util.UUID
 
-const val MAX_CAMPAIGN_PHOTOS = 5
+const val MAX_CAMPAIGN_PHOTOS = 6
 @Serializable data class LocalVariant(val label: String, val path: String)
 @Serializable data class LocalPhoto(val original: String, val edited: String = "", val variants: List<LocalVariant> = emptyList()) {
     val current get() = edited.ifBlank { original }
@@ -25,9 +25,21 @@ const val MAX_CAMPAIGN_PHOTOS = 5
     val results: List<GeneratedCampaignDraft> = emptyList(),
     val shared: List<String> = emptyList(), val confirmed: List<String> = emptyList(),
     val updated: Long = System.currentTimeMillis(),
-    val wizardStep: Int = 0
+    val wizardStep: Int = 0,
+    val selectedPlatform: String = ""
 ) {
     val resumeStep get() = if (wizardStep == 0) { if (results.isEmpty()) 1 else 5 } else wizardStep.coerceIn(1, if (results.isEmpty()) 4 else 5)
+    val selectedResult get() = results.firstOrNull { it.platform.name == selectedPlatform } ?: results.firstOrNull()
+    fun invalidateResults() = copy(results = emptyList(), shared = emptyList(), confirmed = emptyList(), selectedPlatform = "", wizardStep = resumeStep.coerceAtMost(4))
+    /** Atomically replace the source's current selection with all six local design variants. */
+    fun withAllDesigns(index: Int): LocalCampaign {
+        val source = photos.getOrNull(index) ?: error("Photo is unavailable.")
+        require(source.variants.isNotEmpty()) { "No designs are available." }
+        val designs = source.variants.distinctBy { it.path }.map { source.copy(edited = it.path) }
+        val next = (photos.take(index) + designs + photos.drop(index + 1)).distinctBy { it.current }
+        require(next.size <= MAX_CAMPAIGN_PHOTOS) { "Remove other photos to make space for all designs. No photos were changed." }
+        return copy(photos = next).invalidateResults()
+    }
     val name get() = results.firstOrNull()?.title ?: brief.lineSequence().firstOrNull()?.trim()?.take(60)?.ifBlank { null } ?: "Untitled campaign"
     val hasContent get() = brief.isNotBlank() || offer.isNotBlank() || photos.isNotEmpty() || results.isNotEmpty()
 }
@@ -135,6 +147,7 @@ class LocalWorkspace(context: Context, uid: String) {
             return id
         } catch (e: Exception) { file.delete(); throw e }
     }
+    fun hasMedia(id: String): Boolean = id.matches(Regex("[a-f0-9-]{36}\\.(jpg|png)")) && File(media,id).isFile
     fun bitmap(id: String): Bitmap? {
         if (!id.matches(Regex("[a-f0-9-]{36}\\.(jpg|png)"))) return null
         return BitmapFactory.decodeFile(File(media, id).absolutePath)
