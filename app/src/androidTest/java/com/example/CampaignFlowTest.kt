@@ -2,7 +2,8 @@ package com.example
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.test.espresso.Espresso
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
 import org.junit.Test
@@ -31,7 +32,10 @@ class CampaignFlowTest {
         ui.onNodeWithTag("nav_studio").performClick()
         ui.onNodeWithText("New", substring=false).performScrollTo().performClick()
         ui.onNodeWithTag("offer_prompt_input").performScrollTo().performTextReplacement("QA Cotton shirt 499")
-        Espresso.closeSoftKeyboard()
+        ui.activityRule.scenario.onActivity { activity ->
+            WindowCompat.getInsetsController(activity.window, activity.window.decorView).hide(WindowInsetsCompat.Type.ime())
+        }
+        ui.waitForIdle()
         ui.onNodeWithText("Format details").performScrollTo().performClick()
         ui.onNodeWithText("Use suggestion").assertExists().performClick()
         ui.onNodeWithTag("offer_prompt_input").assertTextContains("• QA Cotton shirt 499")
