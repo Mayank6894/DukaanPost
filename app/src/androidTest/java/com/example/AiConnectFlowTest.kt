@@ -57,5 +57,18 @@ class AiConnectFlowTest {
         ui.onNodeWithTag("ai_apply_content").performScrollTo().assertIsNotEnabled();ui.onNodeWithTag("ai_verify_content").performScrollTo().performClick();ui.onNodeWithTag("ai_apply_content").performScrollTo().performClick();step(5)
         ui.onNodeWithText("New shirt",substring=false).assertExists();ui.onNodeWithText("Show the product",substring=false).assertExists()
         ui.activityRule.scenario.recreate();step(5);ui.onNodeWithText("New shirt",substring=false).assertExists()
+        ui.onNodeWithTag("save_post_button").performScrollTo().performClick()
+        ui.waitUntil(15000) { ui.onAllNodesWithText("Campaign saved. Photos and extra AI content stay on this device.").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithTag("nav_saved").performClick()
+        waitFor("saved_ai_details")
+        ui.onNodeWithTag("saved_ai_details").performClick()
+        ui.onNodeWithText("Saved AI content").assertExists()
+        ui.onNodeWithText("Show the product",substring=false).assertExists()
+        ui.onNodeWithText("Close",substring=false).performClick()
+        ui.activityRule.scenario.recreate()
+        waitFor("saved_ai_details")
+        ui.onNodeWithTag("saved_ai_details").performClick()
+        ui.onNodeWithText("Blue shirt",substring=false).assertExists()
+        ui.onNodeWithText("Close",substring=false).performClick()
     }
 }

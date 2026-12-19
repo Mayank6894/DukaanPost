@@ -244,3 +244,28 @@ test("only the verified plan owner may change proposed pricing and allowed featu
   await assertFails(owner.doc("app_config/plans").set({...plan, monthly:-1}));
   await assertFails(owner.doc("app_config/plans").set({...plan, pro:["Unrecognized feature"]}));
 });
+
+test("Updates cannot bypass field validation or add unapproved fields", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const now = new Date(Date.now() - 1000);
+  const post = alice.doc("users/" + ALICE_UID + "/posts/valid");
+  const shop = alice.doc("users/" + ALICE_UID + "/shops/primary");
+  await assertSucceeds(post.set(validPostPayload(ALICE_UID, now)));
+  await assertSucceeds(shop.set(validShopPayload(ALICE_UID, now)));
+  for (const change of [
+    {userId: BOB_UID}, {caption: "x".repeat(2001)}, {hashtags: Array(11).fill("#tag")},
+    {hashtags: ["#good", 42]}, {title: 12}, {isAdmin: true}, {posterTheme: "UNKNOWN"}
+  ]) await assertFails(post.update({...change, updatedAt: now}));
+  for (const change of [{userId: BOB_UID}, {category: 4}, {contactPhone: "x".repeat(31)}, {role:"admin"}])
+    await assertFails(shop.update({...change, updatedAt: now}));
+});
+
+test("Default-deny and private collection ownership prevent undocumented access", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bob = testEnv.authenticatedContext(BOB_UID).firestore();
+  await assertFails(alice.doc("users/" + ALICE_UID).set({role:"admin"}));
+  await assertFails(alice.doc("users/" + ALICE_UID + "/unknown/value").set({data:"x"}));
+  await assertFails(bob.doc("users/" + ALICE_UID + "/social/profile").set({whatsapp:"",instagram:"",youtube:"",facebook:""}));
+  await assertFails(alice.doc("app_config/unknown").set({enabled:true}));
+  await assertFails(alice.doc("users/" + ALICE_UID + "/billing/entitlement").set({testOnly:false,active:true}));
+});

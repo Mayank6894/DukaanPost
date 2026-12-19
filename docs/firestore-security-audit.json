@@ -1,0 +1,18 @@
+{
+  "score": 4,
+  "summary": "Static source audit: default deny, path-based ownership, bounded field types, immutable owner IDs and timestamps, verified plan owner email and no client entitlement grants. Existing Firestore schema is unchanged. Emulator regression coverage expanded; live deployed policy and App Check are separate verification gates.",
+  "findings": [
+    {
+      "check": "Storage Abuse / resource exhaustion",
+      "severity": "minor",
+      "issue": "Per-document size and type validation is present, but an authenticated user can create many permitted posts or reports. There is no server-enforced per-account creation quota.",
+      "recommendation": "Before public scale, implement server-authoritative rate and storage limits, monitor abuse and costs, and verify App Check enforcement. Do not activate paid infrastructure without owner approval."
+    },
+    {
+      "check": "Business logic vs. rules",
+      "severity": "minor",
+      "issue": "Owner plan catalog is proposal-only; it does not enforce production subscriptions, feature access, or usage limits. The client may delete its own test entitlement but cannot create/update one.",
+      "recommendation": "Maintain free beta and no paid access; implement backend entitlement reconciliation and actual Play catalog only after test and owner approval."
+    }
+  ]
+}

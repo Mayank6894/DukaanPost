@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -49,6 +50,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,6 +84,7 @@ fun SavedPostsScreen(
 ) {
     val context = LocalContext.current
     val postsState by viewModel.postsState.collectAsStateWithLifecycle()
+    val detailsRevision by viewModel.savedDetailsRevision.collectAsStateWithLifecycle()
     val shopState by viewModel.shopProfileState.collectAsStateWithLifecycle()
     val shopProfile: ShopProfile? = (shopState as? UiState.Success)?.data
 
@@ -249,6 +253,34 @@ fun SavedPostsScreen(
                             items(filtered, key = { it.id }) { post ->
                                 val platformLabel = MarketingPlatform.fromRaw(post.platform).label
                                 val campaignLabel = CampaignType.fromRaw(post.campaignType).label
+                                val details by produceState<com.example.local.SavedPostDetails?>(null, post.id, detailsRevision) {
+                                    value = viewModel.readSavedPostDetails(post.id)
+                                }
+                                var showDetails by remember(post.id) { mutableStateOf(false) }
+                                val sections = details?.sections().orEmpty()
+                                if (showDetails && sections.isNotEmpty()) {
+                                    AlertDialog(
+                                        onDismissRequest = { showDetails = false },
+                                        title = { Text("Saved AI content") },
+                                        text = {
+                                            Column(
+                                                Modifier.verticalScroll(rememberScrollState()),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text("Stored on this device.", style = MaterialTheme.typography.bodySmall)
+                                                sections.forEach { (label, value) ->
+                                                    Text(label, style = MaterialTheme.typography.titleSmall)
+                                                    Text(value)
+                                                    TextButton(onClick = {
+                                                        PosterShareHelper.copyToClipboard(context, label, value + "\n\n" + PosterShareHelper.ATTRIBUTION)
+                                                        viewModel.notifyMessage("$label copied.")
+                                                    }) { Text("Copy $label") }
+                                                }
+                                            }
+                                        },
+                                        confirmButton = { TextButton({ showDetails = false }) { Text("Close") } }
+                                    )
+                                }
 
                                 ElevatedCard(
                                     shape = RoundedCornerShape(20.dp),
@@ -320,16 +352,21 @@ fun SavedPostsScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
 
+                                        if (sections.isNotEmpty()) {
+                                            TextButton(
+                                                onClick = { showDetails = true },
+                                                modifier = Modifier.testTag("saved_ai_details")
+                                            ) { Text("View AI content") }
+                                        }
                                         if (post.hashtags.isNotEmpty()) {
                                             FlowRow(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
                                                 post.hashtags.take(4).forEach { tag ->
-                                                    AssistChip(
-                                                        onClick = {},
-                                                        label = { Text(tag, style = MaterialTheme.typography.labelSmall) }
-                                                    )
+                                                    Text(tag, style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.primary)
+
                                                 }
                                             }
                                         }

@@ -48,14 +48,46 @@ object AiConnect {
             require(p in selected && (target == null || p == target)) { "Response includes a platform outside this request: ${p.label}." }
             require(seen.add(p)) { "Duplicate platform: ${p.label}." }
             val old = c.results.firstOrNull { it.platform == p } ?: blank(c, p)
-            val parsed = old.copy(title = o.text("headline",100).ifBlank { o.text("title",100) }, caption = o.text("caption",2000), description = o.text("description",2000), callToAction = o.text("cta",140).ifBlank { o.text("callToAction",140) }, hashtags = o.words("hashtags",10,50,true), seoKeywords = o.words("seoKeywords",15,80,false), posterCopy = o.text("posterCopy",300), videoScript = o.text("videoScript",3000), marketingTip="Imported from your AI response. Verify all product facts before sharing.", offerBadge = c.offer.take(30), externalSource = "AI Connect")
+            // An absent, null or wrong-type field must not silently erase existing content.
+            // An explicit empty string/list is allowed for optional fields and reviewed by the merchant.
+            if (field != null) {
+                require(target != null && p == target) { "Select one platform for field regeneration." }
+                require(o.hasValidField(field)) { "Missing or invalid ${field.label}. Copy a new response or use manual review." }
+            }
+            val parsed = old.copy(
+                title = if (o.hasValidField(ContentField.HEADLINE)) o.text("headline", 100).ifBlank { o.text("title", 100) } else old.title,
+                caption = if (o.hasValidField(ContentField.CAPTION)) o.text("caption", 2000) else old.caption,
+                description = if (o.hasValidField(ContentField.DESCRIPTION)) o.text("description", 2000) else old.description,
+                callToAction = if (o.hasValidField(ContentField.CTA)) o.text("cta", 140).ifBlank { o.text("callToAction", 140) } else old.callToAction,
+                hashtags = if (o.hasValidField(ContentField.HASHTAGS)) o.words("hashtags", 10, 50, true) else old.hashtags,
+                seoKeywords = if (o.hasValidField(ContentField.SEO)) o.words("seoKeywords", 15, 80, false) else old.seoKeywords,
+                posterCopy = if (o.hasValidField(ContentField.POSTER)) o.text("posterCopy", 300) else old.posterCopy,
+                videoScript = if (o.hasValidField(ContentField.SCRIPT)) o.text("videoScript", 3000) else old.videoScript,
+                marketingTip = "Imported from your AI response. Verify all product facts before sharing.",
+                offerBadge = c.offer.take(30),
+                externalSource = "AI Connect"
+            )
             if(field == null) parsed else field.merge(old,parsed).copy(externalSource="AI Connect", offerBadge=c.offer.take(30))
         }
         return ParsedContent(values, (if(target == null) selected else listOf(target)).filterNot { it in seen })
     }
+    private fun JsonObject.hasValidField(field: ContentField): Boolean {
+        val keys = when (field) {
+            ContentField.HEADLINE -> listOf("headline", "title")
+            ContentField.CTA -> listOf("cta", "callToAction")
+            else -> listOf(field.key)
+        }
+        return keys.any { key ->
+            when (val value = this[key]) {
+                is JsonArray -> field.isList && value.all { it is JsonPrimitive && it.isString }
+                is JsonPrimitive -> value.isString
+                else -> false
+            }
+        }
+    }
     private fun JsonObject.text(key: String, max: Int): String = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty().trim().take(max)
     private fun JsonObject.words(key: String, max: Int, size: Int, tags: Boolean): List<String> {
-        val raw = when(val value = this[key]) { is JsonArray -> value.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }; is JsonPrimitive -> value.content.split(if(tags) Regex("[,\\s]+") else Regex("[,\\n]+")); else -> emptyList() }
+        val raw = when(val value = this[key]) { is JsonArray -> value.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }; is JsonPrimitive -> if (value.isString) value.content.split(if(tags) Regex("[,\\s]+") else Regex("[,\\n]+")) else emptyList(); else -> emptyList() }
         return raw.map { it.trim() }.filter { it.isNotBlank() }.map { if(tags) "#"+it.trimStart('#').replace(Regex("[^\\p{L}\\p{M}\\p{N}_]"), "") else it }.filter { it!="#" }.map { it.take(size) }.distinct().take(max)
     }
     fun blank(c: LocalCampaign, p: MarketingPlatform) = GeneratedCampaignDraft("",c.offer.take(30),"","",emptyList(),"Imported from your AI response. Verify all product facts before sharing.",p,c.type,c.language,externalSource="AI Connect")

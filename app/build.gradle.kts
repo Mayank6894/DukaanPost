@@ -20,7 +20,7 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 8
+        versionCode = 9
         versionName = "1.1"
         buildConfigField("Boolean", "BILLING_TEST_ENABLED", "false")
         buildConfigField("Boolean", "OFFLINE_PREVIEW", "false")

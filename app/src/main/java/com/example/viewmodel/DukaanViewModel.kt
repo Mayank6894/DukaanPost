@@ -105,6 +105,16 @@ class DukaanViewModel(
     private val _generationNote = MutableStateFlow("")
     val generationNote: StateFlow<String> = _generationNote.asStateFlow()
 
+    private var loadedSavedPostId: String? = null
+    private val savedDetailsStore by lazy {
+        SavedPostDetailsStore(File(appContext.filesDir, "campaign_photos/$currentUserId/details"))
+    }
+    private val _savedDetailsRevision = MutableStateFlow(0)
+    val savedDetailsRevision = _savedDetailsRevision.asStateFlow()
+
+    suspend fun readSavedPostDetails(postId: String): SavedPostDetails? =
+        withContext(Dispatchers.IO) { savedDetailsStore.read(postId) }
+
     private fun localPhoto(postId: String): File {
         require(postId.matches(Regex("[A-Za-z0-9_-]+")))
         val dir = File(appContext.filesDir, "campaign_photos/${currentUserId}").apply { mkdirs() }
@@ -588,10 +598,11 @@ class DukaanViewModel(
     fun loadPostIntoPoster(post: MarketingPost) {
         if (_generationState.value is AiGenState.Loading || _generationState.value is AiGenState.Streaming) return
         editingGenerated = false
+        loadedSavedPostId = post.id
         _draftBitmap.value = null
         val photo = runCatching { BitmapFactory.decodeFile(localPhoto(post.id).absolutePath) }.getOrNull()
         _draftBitmap.value = photo
-        _selectedDraft.value = GeneratedCampaignDraft(
+        val loaded = GeneratedCampaignDraft(
             title = post.title,
             offerBadge = post.offerBadge,
             caption = post.caption,
@@ -603,6 +614,13 @@ class DukaanViewModel(
             language = PostLanguage.fromLabel(post.language),
             posterTheme = PosterTheme.fromRaw(post.posterTheme)
         )
+        _selectedDraft.value = loaded
+        viewModelScope.launch {
+            val details = readSavedPostDetails(post.id)
+            if (!editingGenerated && loadedSavedPostId == post.id && _selectedDraft.value == loaded && details != null) {
+                _selectedDraft.value = details.applyTo(loaded)
+            }
+        }
     }
 
     fun saveDraftToLibrary(draft: GeneratedCampaignDraft) {
@@ -627,15 +645,24 @@ class DukaanViewModel(
             )
             val result = repository.savePost(post)
             if (result.isSuccess) {
-                val photoSaved = if (photo == null) true else withContext(Dispatchers.IO) {
-                    runCatching {
-                        localPhoto(result.getOrThrow()).outputStream().use {
+                val (photoSaved, detailsSaved) = withContext(Dispatchers.IO) {
+                    val id = result.getOrThrow()
+                    val saved = photo == null || runCatching {
+                        localPhoto(id).outputStream().use {
                             check(photo.compress(Bitmap.CompressFormat.JPEG, 94, it))
                         }
                     }.isSuccess
+                    val details = runCatching { savedDetailsStore.save(id, SavedPostDetails.from(draft)) }.isSuccess
+                    saved to details
                 }
+                _savedDetailsRevision.value++
                 _isSavingPost.value = false
-                _actionMessage.emit(if (photoSaved) "Campaign saved. Photos stay on this device." else "Text saved, but photo could not be saved on this device.")
+                _actionMessage.emit(when {
+                    !photoSaved && !detailsSaved -> "Campaign text saved, but local photo and extra AI content could not be saved. Your draft remains."
+                    !detailsSaved -> "Campaign saved, but extra AI content could not be saved locally. Your draft remains."
+                    !photoSaved -> "Text saved, but photo could not be saved on this device."
+                    else -> "Campaign saved. Photos and extra AI content stay on this device."
+                })
             } else {
                 _isSavingPost.value = false
                 _actionMessage.emit(result.exceptionOrNull()?.localizedMessage ?: "Failed to save campaign.")
@@ -656,8 +683,15 @@ class DukaanViewModel(
         viewModelScope.launch {
             val result = repository.deletePost(postId)
             if (result.isSuccess) {
-                withContext(Dispatchers.IO) { runCatching { localPhoto(postId).delete() } }
-                _actionMessage.emit("Campaign deleted.")
+                val localDeleted = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val photo = localPhoto(postId)
+                        check(!photo.exists() || photo.delete())
+                        savedDetailsStore.delete(postId)
+                    }.isSuccess
+                }
+                _savedDetailsRevision.value++
+                _actionMessage.emit(if (localDeleted) "Campaign deleted." else "Cloud campaign deleted, but local files could not all be removed.")
             } else {
                 _actionMessage.emit(result.exceptionOrNull()?.localizedMessage ?: "Failed to delete campaign.")
             }
@@ -680,7 +714,7 @@ class DukaanViewModel(
     }
 
     suspend fun deleteOwnedAccountData() {
-        check(!_isSavingPost.value && !_isSavingProfile.value && _generationState.value !is AiGenState.Loading && _generationState.value !is AiGenState.Streaming) { "Wait for your current task to finish." }
+        check(!_isSavingPost.value && !_isSavingProfile.value && !_photoBusy.value && !_assistantBusy.value && _generationState.value !is AiGenState.Loading && _generationState.value !is AiGenState.Streaming) { "Wait for your current task to finish." }
         repository.deleteOwnedAccountData(currentUserId)
         withContext(Dispatchers.IO) {
             val directory = File(appContext.filesDir, "campaign_photos/$currentUserId")

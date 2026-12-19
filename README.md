@@ -2,12 +2,17 @@
 
 Android-first AI marketing assistant for Indian retailers and wholesalers. The native Kotlin / Jetpack Compose app at the repository root is the primary project. The merged Expo prototype is retained in `legacy/expo` for reference only. Its original planning documents are under `docs/legacy`.
 
+## Current beta — version 1.1 (build 9)
+
+The user-facing release name remains 1.1. Build 9 is a maintenance and verification build on main; see [final release audit](docs/FINAL-AUDIT.md) and [AI Connect](docs/AI-CONNECT.md).
+
 ## MVP implementation
 - Select one or multiple social channels, enter a product brief and optional exact offer, attach a real product photo, and generate separate AI drafts in English, Hindi or Hinglish.
 - WhatsApp, Instagram, YouTube Shorts, Facebook, Google Business Profile and SMS/flyer copy; Instagram and YouTube scripts are generated as text.
 - Edit posters and captions; square, feed and vertical PNG formats; exact export preview; device-generated silent seven-second vertical MP4 poster clip.
 - Share through Android's share chooser, export PNG to the selected location, create calendar posting reminders (user confirms timing). No automatic publishing is claimed.
-- Saved texts and shop profile in owner-scoped Firestore; saved product photos on this device, not synced. Free exports carry Made with DukaanPost; merchants must verify AI copy before publishing.
+- Saved texts and shop profile in owner-scoped Firestore; campaign drafts, product photos, imported AI images, response history, and additional saved AI content stay on this device, not synced. Free exports carry Made with DukaanPost; merchants must verify AI copy before publishing.
+- AI Connect prepares six category-specific photography prompts, sends an explicit handoff to the external Gemini app/browser, imports selected images and maps reviewed multi-platform JSON text. No BYOK, private-chat access or paid image API.
 - Google Sign-In, in-app account deletion with fresh Google confirmation, Firebase AI Logic, and Firestore access rules. A live Firebase project and App Check configuration are required.
 
 ## Build and test
@@ -18,10 +23,10 @@ Android-first AI marketing assistant for Indian retailers and wholesalers. The n
 5. See [release checklist](docs/DECEMBER_RELEASE.md). Do not use debug signing for release.
 
 ## Status
-Source implementation only until CI and physical-device tests pass. No Play Store launch, subscription, ads, full-motion AI video, automatic social publishing or external account deletion page is claimed. The user owns the project and monetization.
+CI tests compile and exercise an isolated preview; physical-device and live service acceptance remain required. No Play Store launch, real subscription, production ads, full-motion AI video or automatic social publishing is claimed. External account deletion instructions and policy source exist; confirm the hosted revision before production. The user owns the project and monetization.
 
 ### Owner launch and compliance (December 2026)
-The updated native Android home provides a simple campaign-first layout. AI campaign generation batches the requested channels, content reporting is stored with owner isolation, and the Plans screen is free by default. Optional debug-only billing verification requires an owner-configured Play test product and Firebase Functions. Read [Play compliance and integration setup](docs/PLAY_COMPLIANCE.md). Public policy/support pages under legal-site are templates gated on verified operator details; they are not yet deployed. No real payments or ads are enabled.
+The updated native Android home provides a simple campaign-first layout. AI campaign generation batches the requested channels, content reporting is stored with owner isolation, and the Plans screen is free by default. Optional debug-only billing verification requires an owner-configured Play test product and Firebase Functions. Read [Play compliance and integration setup](docs/PLAY_COMPLIANCE.md). Public policy/support pages under legal-site are templates gated on verified operator details. The previous hosted revision must be checked against the updated source before production. No real payments or ads are enabled.
 
 ### Android phone preview
 Download the distinct offline APK from the latest successful [Android and Firestore checks](https://github.com/Mayank6894/DukaanPost/actions/workflows/android-ci.yml) artifact (DukaanPost-Preview). See [phone preview and owner Firebase setup](docs/PHONE_PREVIEW.md). It is explicitly local-only and must not be published to Play.

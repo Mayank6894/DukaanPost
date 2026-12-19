@@ -18,4 +18,23 @@ class AiConnectTest {
     @Test fun galleryPreservesOriginalAndUnused() {val local=c.copy(photos=listOf(LocalPhoto("original")),aiGallery=(1..6).map {AiGalleryPhoto("ai$it","hash$it")},results=AiConnect.parse(sample,c).drafts);val picked=local.selectAiPhotos((1..6).map {"ai$it"});assertEquals(6,picked.photos.size);assertEquals("original",picked.archivedOriginals.single().original);assertEquals(6,picked.aiGallery.size);assertTrue(picked.results.isEmpty());assertTrue(runCatching {local.selectAiPhotos(listOf("missing"))}.isFailure);assertTrue(runCatching {local.selectAiPhotos(listOf("ai1","ai1"))}.isFailure)}
     @Test fun draftOldJsonDefaultsAndNewFieldsRoundTrip() {val json=Json{ignoreUnknownKeys=true;encodeDefaults=true};val old=json.decodeFromString<LocalCampaign>("""{"brief":"old"}""");assertTrue(old.aiGallery.isEmpty());val new=c.copy(aiHistory=listOf(AiImportRecord(sample)),aiGallery=listOf(AiGalleryPhoto("file","hash")),results=AiConnect.parse(sample,c).drafts);assertEquals(new,json.decodeFromString<LocalCampaign>(json.encodeToString(LocalCampaign.serializer(),new)))}
     @Test fun staleHandoffDetectsChangedOfferAndLanguage() {val handoff=AiHandoffState("content","prompt",sourceBrief=c.brief,sourceOffer=c.offer,sourceMask=c.platforms,sourceLanguage=c.language.name,sourceTone=c.tone.name,sourceType=c.type.name);assertTrue(handoff.matches(c));assertFalse(handoff.matches(c.copy(offer="₹999")));assertFalse(handoff.matches(c.copy(language=PostLanguage.HINDI)))}
+    @Test fun omittedOrMalformedRegenerationNeverErasesExistingCopy() {
+        val old = AiConnect.parse(sample,c).drafts.first()
+        val current = c.copy(results=listOf(old))
+        for (fragment in listOf("", ",\"cta\":null", ",\"cta\":17", ",\"cta\":[]")) {
+            val raw = """{"campaigns":[{"platform":"WHATSAPP"$fragment}]}"""
+            assertTrue(runCatching { AiConnect.parse(raw,current,ContentField.CTA,MarketingPlatform.WHATSAPP) }.isFailure)
+        }
+        val response = """{"campaigns":[{"platform":"WHATSAPP","headline":"New headline","caption":"New caption","hashtags":null}]}"""
+        val parsed = AiConnect.parse(response,current).drafts.single()
+        assertEquals(old.hashtags,parsed.hashtags)
+        assertEquals(old.description,parsed.description)
+        assertEquals("New headline",parsed.title)
+    }
+    @Test fun malformedNullListsDoNotBecomeHashtags() {
+        val raw = """{"campaigns":[{"platform":"WHATSAPP","headline":"A","caption":"B","hashtags":null,"seoKeywords":42}]}"""
+        val draft = AiConnect.parse(raw,c).drafts.single()
+        assertTrue(draft.hashtags.isEmpty())
+        assertTrue(draft.seoKeywords.isEmpty())
+    }
 }
