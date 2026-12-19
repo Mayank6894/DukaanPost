@@ -118,8 +118,8 @@ fun PlansScreen(userId: String, onBack: () -> Unit) {
                 }
             }
         }
-        OwnerAppCheckPanel()
-        OwnerAdMobPanel()
+        PlanCatalogPanel()
+        if (!BuildConfig.OFFLINE_PREVIEW) { OwnerAppCheckPanel(); OwnerAdMobPanel() }
         LegalInfoLinks()
     }
 }

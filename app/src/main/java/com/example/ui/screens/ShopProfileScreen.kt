@@ -78,12 +78,13 @@ private val SUGGESTED_CATEGORIES = listOf(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ShopProfileScreen(
-    viewModel: DukaanViewModel
+    viewModel: DukaanViewModel,
+    onSaved: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
-    val user = Firebase.auth.currentUser
+    val user = if (com.example.BuildConfig.OFFLINE_PREVIEW) null else Firebase.auth.currentUser
     var confirmAccountDelete by rememberSaveable { mutableStateOf(false) }
     var deletingAccount by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
@@ -222,7 +223,7 @@ fun ShopProfileScreen(
                     OutlinedTextField(
                         value = category,
                         onValueChange = { category = it.take(40) },
-                        label = { Text("Business Category *") },
+                        label = { Text("Business Category (optional)") },
                         placeholder = { Text("e.g., Bakery & Cafe") },
                         singleLine = true,
                         modifier = Modifier
@@ -308,20 +309,20 @@ fun ShopProfileScreen(
 
                     Button(
                         onClick = {
-                            if (shopName.trim().length < 2 || category.trim().length < 2) {
-                                viewModel.notifyMessage("Please enter a valid Shop Name and Category (at least 2 characters).")
+                            if (shopName.trim().length < 2 || (category.isNotBlank() && category.trim().length < 2)) {
+                                viewModel.notifyMessage("Enter a shop name of at least 2 characters. Category is optional.")
                                 return@Button
                             }
                             viewModel.saveShopProfile(
                                 ShopProfile(
                                     shopName = shopName,
-                                    category = category,
+                                    category = category.trim().ifBlank { "General retail" },
                                     city = city,
                                     tagline = tagline,
                                     contactPhone = contactPhone,
                                     preferredLanguage = preferredLanguage.label,
                                     brandTone = brandTone.label
-                                )
+                                ), onSaved
                             )
                         },
                         enabled = !isSaving,
@@ -349,6 +350,7 @@ fun ShopProfileScreen(
             }
 
             // Account & Sign Out Card
+            if (!com.example.BuildConfig.OFFLINE_PREVIEW) {
             ElevatedCard(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.elevatedCardColors(
@@ -404,7 +406,8 @@ fun ShopProfileScreen(
             TextButton(onClick = { confirmAccountDelete = true }, enabled = !deletingAccount) {
                 Text("Delete my DukaanPost account", color = MaterialTheme.colorScheme.error)
             }
-            Text("Free Gemini may use your non-personal product brief and selected photo to improve services. Do not include personal or confidential details. Saved shop contact details are not sent automatically. Saved copy and shop details are stored in Firestore; saved campaign photos stay on this device.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else { Text("Offline preview: shop profile stays on this device. No Google sign-in or live AI.") }
+            Text("Free Gemini may use your non-personal product brief and selected photo to improve services. Do not include personal or confidential details. Saved shop contact details are not sent automatically. Saved copy and shop details are stored in Firestore. Editable drafts, product library, logos, photos and campaign reminders are stored locally under your account. Voice input uses the device speech service and may be processed by that provider online. Background removal processes the photo on the device; the first model download needs a connection.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.height(16.dp))
         }
     }

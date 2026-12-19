@@ -18,7 +18,7 @@ android {
         applicationId = "com.aistudio.dukaanpost.mkrtxz"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
+        versionCode = 3
         versionName = "1.1"
         buildConfigField("Boolean", "BILLING_TEST_ENABLED", "false")
         buildConfigField("Boolean", "OFFLINE_PREVIEW", "false")
@@ -73,6 +73,8 @@ android {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)

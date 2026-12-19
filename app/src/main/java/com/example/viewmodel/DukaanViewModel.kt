@@ -10,7 +10,10 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.MarketingAiService
-import com.example.data.DukaanRepository
+import com.example.local.*
+import com.example.util.CampaignPhotoTools
+import android.net.Uri
+import com.example.data.CampaignRepository
 import com.example.model.AiGenState
 import com.example.model.BrandTone
 import com.example.model.CampaignIdea
@@ -41,9 +44,9 @@ private const val TAG = "DukaanViewModel"
 private const val STOP_TIMEOUT_MILLIS = 5000L
 
 class DukaanViewModel(
-    private val repository: DukaanRepository,
-    private val aiService: MarketingAiService,
-    private val currentUserId: String,
+    private val repository: CampaignRepository,
+    private val aiService: MarketingAiService?,
+    val currentUserId: String,
     private val appContext: Context
 ) : ViewModel() {
 
@@ -126,6 +129,185 @@ class DukaanViewModel(
     private val _actionMessage = MutableSharedFlow<String>()
     val actionMessage: SharedFlow<String> = _actionMessage.asSharedFlow()
 
+    val workspace = LocalWorkspace(appContext, currentUserId)
+    val workspaceState = workspace.state
+    private val _photoState = MutableStateFlow<List<Bitmap>>(emptyList())
+    val photoState = _photoState.asStateFlow()
+    private val _photoBusy = MutableStateFlow(false)
+    val photoBusy = _photoBusy.asStateFlow()
+    private val _assistantBusy = MutableStateFlow(false)
+    val assistantBusy = _assistantBusy.asStateFlow()
+
+    init { restoreWorkspace() }
+
+    private fun refreshPhotos() {
+        val list = workspace.active.photos.mapNotNull { workspace.bitmap(it.current) }
+        _photoState.value = list
+        _attachedBitmap.value = CampaignPhotoTools.collage(list)
+        if (editingGenerated) {
+            generatedPhoto = _attachedBitmap.value
+            _draftBitmap.value = generatedPhoto
+        }
+    }
+
+    fun restoreWorkspace() {
+        val local = workspace.active
+        _drafts.value = local.results
+        editingGenerated = true
+        refreshPhotos()
+        _selectedDraft.value = local.results.firstOrNull()
+        _generationState.value = local.results.firstOrNull()?.let { AiGenState.Success(it) } ?: AiGenState.Idle
+        _generationNote.value = ""
+    }
+
+    fun editForm(edit: (LocalCampaign) -> LocalCampaign) {
+        if (_generationState.value is AiGenState.Loading || _generationState.value is AiGenState.Streaming) return
+        val old = workspace.active
+        val next = edit(old)
+        if (next == old) return
+        workspace.updateActive { next.copy(results = emptyList(), shared = emptyList(), confirmed = emptyList()) }
+        _drafts.value = emptyList()
+        _selectedDraft.value = null
+        _generationState.value = AiGenState.Idle
+    }
+
+    suspend fun prepareProductPhoto(bitmap: Bitmap): LocalPhoto = withContext(Dispatchers.IO) {
+        val original = workspace.saveBitmap(bitmap)
+        val cutout = if (com.example.BuildConfig.OFFLINE_PREVIEW) null else try {
+            kotlinx.coroutines.withTimeoutOrNull(8000) { CampaignPhotoTools.removeBackground(bitmap) }
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        val subject = cutout ?: bitmap
+        val options = listOf(
+            Triple("Enhanced original", 0, 0),
+            Triple(if(cutout != null) "AI white studio" else "White frame", 0xfffafafa.toInt(), 800),
+            Triple(if(cutout != null) "AI warm studio" else "Warm frame", 0xfff2e4d2.toInt(), 800),
+            Triple(if(cutout != null) "AI indigo studio" else "Indigo frame", 0xff202952.toInt(), 800),
+            Triple("Portrait story", 0xffe8eaf6.toInt(), 1000),
+            Triple("Landscape banner", 0xffe0f2f1.toInt(), 520)
+        )
+        try {
+            val variants=options.map { (label,color,height) ->
+                val image = if(height==0) CampaignPhotoTools.enhance(bitmap, 6f, 1.06f)
+                            else CampaignPhotoTools.framed(subject,color,800,height)
+                try { LocalVariant(label,workspace.saveBitmap(image)) } finally { image.recycle() }
+            }
+            LocalPhoto(original, variants=variants)
+        } finally { if(cutout != null && cutout !== bitmap) cutout.recycle() }
+    }
+
+    fun useVariant(index: Int, variant: LocalVariant) {
+        if (_photoBusy.value || index !in workspace.active.photos.indices) return
+        if (variant !in workspace.active.photos[index].variants) return
+        workspace.updateActive { c -> c.copy(photos=c.photos.mapIndexed { i,p -> if(i==index) p.copy(edited=variant.path) else p },shared=emptyList(),confirmed=emptyList()) }
+        refreshPhotos(); notifyMessage("Photo design selected.")
+    }
+
+    fun addPhotos(uris: List<Uri>) {
+        if (_photoBusy.value) return
+        val campaignId = workspace.active.id
+        val remaining = MAX_CAMPAIGN_PHOTOS - workspace.active.photos.size
+        if (remaining <= 0) { notifyMessage("You can add up to five photos."); return }
+        _photoBusy.value = true
+        viewModelScope.launch {
+            try {
+                val added = withContext(Dispatchers.IO) {
+                    uris.take(remaining).mapNotNull { uri ->
+                        CampaignPhotoTools.read(appContext, uri)?.let { photo ->
+                            try { prepareProductPhoto(photo) } finally { photo.recycle() }
+                        }
+                    }
+                }
+                if (workspace.active.id == campaignId && added.isNotEmpty()) {
+                    workspace.updateActive { it.copy(photos = (it.photos + added).take(MAX_CAMPAIGN_PHOTOS), shared = emptyList(), confirmed = emptyList()) }
+                    refreshPhotos()
+                }
+                notifyMessage(if (added.size == uris.size) "${added.size} photo(s) added — six design options each." else "${added.size} photo(s) added; remaining images could not be loaded or exceeded the limit.")
+            } catch (e: CancellationException) { throw e }
+              catch (_: Exception) { notifyMessage("Could not add photos. Check available storage.") }
+            finally { _photoBusy.value = false }
+        }
+    }
+    fun addCameraPhoto(bitmap: Bitmap) {
+        if (_photoBusy.value || workspace.active.photos.size >= MAX_CAMPAIGN_PHOTOS) { notifyMessage("Photo limit reached."); return }
+        _photoBusy.value = true
+        val id = workspace.active.id
+        viewModelScope.launch {
+            try {
+                val photo = withContext(Dispatchers.IO) { prepareProductPhoto(bitmap) }
+                if (workspace.active.id == id) {
+                    workspace.updateActive { it.copy(photos = it.photos + photo, shared = emptyList(), confirmed = emptyList()) }
+                    refreshPhotos()
+                    notifyMessage("Camera photo added — six design options ready.")
+                }
+            } catch (e: CancellationException) { throw e }
+              catch (_: Exception) { notifyMessage("Could not save camera photo.") }
+            finally { _photoBusy.value = false }
+        }
+    }
+    fun removePhoto(index: Int) {
+        if (_photoBusy.value || index !in workspace.active.photos.indices) return
+        workspace.updateActive { c -> c.copy(photos = c.photos.filterIndexed { i, _ -> i != index }, shared = emptyList(), confirmed = emptyList()) }
+        refreshPhotos(); workspace.pruneMedia(); notifyMessage("Photo removed.")
+    }
+    fun makeCover(index: Int) {
+        if (index !in workspace.active.photos.indices) return
+        workspace.updateActive { c -> c.copy(photos = listOf(c.photos[index]) + c.photos.filterIndexed { i, _ -> i != index }, shared = emptyList(), confirmed = emptyList()) }
+        refreshPhotos(); notifyMessage("Cover photo updated.")
+    }
+    fun applyPhoto(index: Int, edited: Bitmap?) {
+        if (_photoBusy.value || index !in workspace.active.photos.indices) return
+        val campaignId = workspace.active.id
+        val previous = workspace.active.photos[index]
+        _photoBusy.value = true
+        viewModelScope.launch {
+            try {
+                val path = if (edited == null) "" else withContext(Dispatchers.IO) { workspace.saveBitmap(edited, png = true) }
+                if (workspace.active.id == campaignId && workspace.active.photos.getOrNull(index) == previous) {
+                    workspace.updateActive { c -> c.copy(photos = c.photos.mapIndexed { i, photo -> if (i == index) photo.copy(edited = path) else photo }, shared = emptyList(), confirmed = emptyList()) }
+                    refreshPhotos(); workspace.pruneMedia(); notifyMessage(if (edited == null) "Original restored." else "Photo updated.")
+                }
+            } catch (e: CancellationException) { throw e }
+              catch (_: Exception) { notifyMessage("Could not save edited photo.") }
+            finally { _photoBusy.value = false }
+        }
+    }
+    fun newLocalCampaign() {
+        if (_photoBusy.value || _generationState.value is AiGenState.Loading || _generationState.value is AiGenState.Streaming) { notifyMessage("Wait for the current task."); return }
+        runCatching {
+            val profile = (shopProfileState.value as? UiState.Success)?.data
+            workspace.newCampaign(LocalCampaign(language = PostLanguage.fromLabel(profile?.preferredLanguage), tone = BrandTone.fromLabel(profile?.brandTone)))
+            restoreWorkspace()
+        }.onFailure { notifyMessage(it.message ?: "Cannot create a draft.") }
+    }
+    fun openLocalCampaign(id: String): Boolean {
+        if (_photoBusy.value || _assistantBusy.value || _generationState.value is AiGenState.Loading || _generationState.value is AiGenState.Streaming) { notifyMessage("Wait for the current task."); return false }
+        return runCatching { workspace.open(id); restoreWorkspace(); true }.getOrElse { notifyMessage("Draft unavailable."); false }
+    }
+    fun useLocalProduct(product: LocalProduct): Boolean {
+        if (_photoBusy.value || _assistantBusy.value || _generationState.value is AiGenState.Loading || _generationState.value is AiGenState.Streaming) { notifyMessage("Wait for the current task."); return false }
+        return runCatching { workspace.productFromCampaign(product); restoreWorkspace(); true }.getOrElse { notifyMessage("Could not use product."); false }
+    }
+    fun selectedExportPhotos(): List<Bitmap> = if (editingGenerated) _photoState.value else listOfNotNull(_draftBitmap.value)
+    fun saveLocalDraft() {
+        if (!workspace.active.hasContent) { notifyMessage("Add product information or photos first."); return }
+        workspace.updateActive { it }; notifyMessage("Draft saved on this device.")
+    }
+    fun improveBrief(brief: String) {
+        if (_assistantBusy.value || brief.isBlank()) return
+        val id = workspace.active.id
+        _assistantBusy.value = true
+        viewModelScope.launch {
+            try {
+                val result = aiService?.organizeBrief(brief) ?: brief.trim().lineSequence().filter { it.isNotBlank() }.joinToString("\n") { "• " + it.trim() }
+                if (workspace.active.id == id && workspace.active.brief == brief) {
+                    editForm { it.copy(brief = result.take(1500)) }
+                    notifyMessage(if (aiService == null) "Preview: locally formatted brief." else "AI organized your brief. Verify every fact and offer before generating.")
+                }
+            } catch (e: CancellationException) { throw e }
+              catch (_: Exception) { notifyMessage("AI assistant unavailable. You can still enter details manually.") }
+            finally { _assistantBusy.value = false }
+        }
+    }
     fun setAttachedBitmap(bitmap: Bitmap?) {
         _attachedBitmap.value = bitmap
     }
@@ -147,7 +329,7 @@ class DukaanViewModel(
             _generationState.value = AiGenState.Error("Keep product details to 1,500 characters.")
             return
         }
-        if (brief.isBlank() && _attachedBitmap.value == null) {
+        if (brief.isBlank() && confirmedOffer.isBlank() && _attachedBitmap.value == null) {
             _generationState.value = AiGenState.Error("Enter an offer or attach a product photo first.")
             return
         }
@@ -159,17 +341,23 @@ class DukaanViewModel(
         _selectedDraft.value = null
         _draftBitmap.value = null
         generatedPhoto = photo
+        val localId = workspace.active.id
         editingGenerated = true
         viewModelScope.launch {
             _generationNote.value = "Creating ${platforms.distinct().size} selected campaign drafts together…"
             try {
-                val result = aiService.generateCampaigns(
+                val result = aiService?.generateCampaigns(
                     brief = listOf(brief, confirmedOffer.takeIf { it.isNotBlank() }?.let { "Confirmed offer (use exactly): $it" }.orEmpty()).filter { it.isNotBlank() }.joinToString("\n"),
                     shopProfile = profile, platforms = platforms,
                     campaignType = campaignType, language = language, tone = tone, productBitmap = photo,
                     onStreamProgress = { chars -> _generationState.value = AiGenState.Streaming(chars) }
-                )
-                _drafts.value = result.map { it.copy(offerBadge = confirmedOffer.trim().take(30)) }
+                ) ?: platforms.distinct().map { platform -> GeneratedCampaignDraft(
+                    title = brief.lineSequence().firstOrNull { it.isNotBlank() }?.take(80) ?: "Product spotlight",
+                    offerBadge = confirmedOffer, caption = listOf(brief, confirmedOffer).filter { it.isNotBlank() }.joinToString("\n"),
+                    callToAction = "Contact the shop for details.", hashtags = emptyList(), marketingTip = "Offline preview template — not Gemini-generated.",
+                    platform = platform, campaignType = campaignType, language = language) }
+                _drafts.value = result.map { it.copy(offerBadge = confirmedOffer.trim().take(30), posterTheme = PosterTheme.entries.firstOrNull { theme -> theme.label == workspace.state.value.brand.accent } ?: it.posterTheme) }
+                if (workspace.active.id == localId) workspace.updateActive { it.copy(results = _drafts.value, shared = emptyList(), confirmed = emptyList()) }
                 val first = _drafts.value.firstOrNull()
                 if (first == null) {
                     _generationState.value = AiGenState.Error("No suitable campaign was returned. Try a clear, lawful product brief.")
@@ -196,7 +384,7 @@ class DukaanViewModel(
         viewModelScope.launch {
             _ideasState.value = UiState.Loading
             try {
-                val ideas = aiService.generateQuickIdeas()
+                val ideas = aiService?.generateQuickIdeas() ?: listOf(CampaignIdea("New arrival spotlight", CampaignType.PRODUCT_SPOTLIGHT, MarketingPlatform.WHATSAPP, "Show a new product and its verified offer."))
                 _ideasState.value = UiState.Success(ideas)
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "Ideas generation timed out", e)
@@ -228,6 +416,7 @@ class DukaanViewModel(
         _selectedDraft.value = updated
         if (editingGenerated) {
             _drafts.value = _drafts.value.map { if (it.platform == updated.platform) updated else it }
+            workspace.updateActive { it.copy(results = _drafts.value, shared = emptyList(), confirmed = emptyList()) }
             if (_generationState.value is AiGenState.Success) _generationState.value = AiGenState.Success(updated)
         }
     }
@@ -295,7 +484,7 @@ class DukaanViewModel(
             val result = repository.toggleFavorite(post.id, !post.favorite)
             if (result.isFailure) {
                 _actionMessage.emit(result.exceptionOrNull()?.localizedMessage ?: "Could not update favorite.")
-            }
+            } else { _actionMessage.emit(if (post.favorite) "Removed from favourites." else "Added to favourites.") }
         }
     }
 
@@ -311,13 +500,15 @@ class DukaanViewModel(
         }
     }
 
-    fun saveShopProfile(profile: ShopProfile) {
+    fun saveShopProfile(profile: ShopProfile, onSaved: () -> Unit = {}) {
+        if (_isSavingProfile.value) return
+        _isSavingProfile.value = true
         viewModelScope.launch {
-            _isSavingProfile.value = true
             val result = repository.saveShopProfile(profile)
             _isSavingProfile.value = false
             if (result.isSuccess) {
-                _actionMessage.emit("Shop profile updated!")
+                onSaved()
+                _actionMessage.emit("Shop profile saved successfully!")
             } else {
                 _actionMessage.emit(result.exceptionOrNull()?.localizedMessage ?: "Failed to save shop profile.")
             }
@@ -330,6 +521,8 @@ class DukaanViewModel(
         withContext(Dispatchers.IO) {
             val directory = File(appContext.filesDir, "campaign_photos/$currentUserId")
             check(!directory.exists() || directory.deleteRecursively()) { "Could not remove local saved photos." }
+            com.example.local.PostReminder.cancelAll(appContext, currentUserId)
+            workspace.clear()
         }
         _drafts.value = emptyList()
         _selectedDraft.value = null

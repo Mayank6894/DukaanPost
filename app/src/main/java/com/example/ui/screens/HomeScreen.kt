@@ -31,18 +31,18 @@ import com.example.viewmodel.DukaanViewModel
 
 @Composable
 fun HomeScreen(viewModel: DukaanViewModel, onCreate: () -> Unit, onPoster: () -> Unit,
-               onSaved: () -> Unit, onShop: () -> Unit, onPlans: () -> Unit) {
+               onSaved: () -> Unit, onShop: () -> Unit, onPlans: () -> Unit, onWorkspace: ((String) -> Unit)? = null) {
     val profileState by viewModel.shopProfileState.collectAsStateWithLifecycle()
     val postsState by viewModel.postsState.collectAsStateWithLifecycle()
     val shop = (profileState as? UiState.Success)?.data
     val posts = (postsState as? UiState.Success)?.data.orEmpty()
     val savedCount = if (postsState is UiState.Success) posts.size.toString() else "—"
-    HomeDashboard(shop, posts, savedCount, onCreate, onPoster, onSaved, onShop, onPlans)
+    HomeDashboard(shop, posts, savedCount, onCreate, onPoster, onSaved, onShop, onPlans, onWorkspace)
 }
 
 @Composable
 fun HomeDashboard(shop: ShopProfile?, posts: List<MarketingPost>, savedCount: String,
-                  onCreate: () -> Unit, onPoster: () -> Unit, onSaved: () -> Unit, onShop: () -> Unit, onPlans: () -> Unit) {
+                  onCreate: () -> Unit, onPoster: () -> Unit, onSaved: () -> Unit, onShop: () -> Unit, onPlans: () -> Unit, onWorkspace: ((String) -> Unit)? = null) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 660.dp).fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -69,7 +69,7 @@ fun HomeDashboard(shop: ShopProfile?, posts: List<MarketingPost>, savedCount: St
                             Spacer(Modifier.width(6.dp)); Text("Marketing studio", color = Color.White, style = MaterialTheme.typography.labelMedium)
                         }
                     }
-                    Text("One input.\nAll platforms.", color = Color.White, style = MaterialTheme.typography.headlineLarge,
+                    Text("Aapki dukaan.\nHar platform par.", color = Color.White, style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.ExtraBold)
                     Text("Turn a product photo or an offer into ready-to-share content.", color = Color(0xFFF0E9DC), style = MaterialTheme.typography.bodyMedium)
                     Button(onClick = onCreate, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD5B675), contentColor = Color(0xFF12233B)),
@@ -88,6 +88,20 @@ fun HomeDashboard(shop: ShopProfile?, posts: List<MarketingPost>, savedCount: St
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ToolCard("Saved campaigns", "$savedCount saved", Icons.Rounded.BookmarkBorder, Color(0xFF42617C), Modifier.weight(1f), onSaved)
                 ToolCard("Plans & billing", "Free beta · upgrades", Icons.Rounded.WorkspacePremium, Color(0xFF755821), Modifier.weight(1f), onPlans)
+            }
+            if (onWorkspace != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ToolCard("Speak & create", "Voice + AI", Icons.Rounded.Mic, Color(0xFF7357A4), Modifier.weight(1f), onCreate)
+                    ToolCard("AI photo studio", "Edit product photos", Icons.Rounded.PhotoCamera, Color(0xFF167B72), Modifier.weight(1f), onCreate)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ToolCard("My drafts", "Resume any campaign", Icons.Rounded.Edit, Color(0xFFC28B2A), Modifier.weight(1f)) { onWorkspace("Drafts") }
+                    ToolCard("Post calendar", "Reminders & festivals", Icons.Rounded.CalendarMonth, Color(0xFF426FA5), Modifier.weight(1f)) { onWorkspace("Calendar") }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ToolCard("My products", "Reuse your catalogue", Icons.Rounded.Inventory2, Color(0xFFC06442), Modifier.weight(1f)) { onWorkspace("Products") }
+                    ToolCard("Brand kit", "Logo & colours", Icons.Rounded.Palette, Color(0xFF996D45), Modifier.weight(1f)) { onWorkspace("Brand Kit") }
+                }
             }
             if (posts.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {

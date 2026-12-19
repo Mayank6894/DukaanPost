@@ -6,6 +6,7 @@ import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 
+@kotlinx.serialization.Serializable
 enum class MarketingPlatform(val label: String, val shortHint: String) {
     WHATSAPP("WhatsApp", "Broadcast & Status"),
     INSTAGRAM("Instagram", "Caption & Reel Script"),
@@ -20,6 +21,7 @@ enum class MarketingPlatform(val label: String, val shortHint: String) {
     }
 }
 
+@kotlinx.serialization.Serializable
 enum class CampaignType(val label: String, val promptHint: String) {
     FLASH_SALE("Flash Sale", "Urgent limited-time discount or bundle deal"),
     NEW_ARRIVAL("New Arrival", "Fresh stock or new menu item launch"),
@@ -34,6 +36,7 @@ enum class CampaignType(val label: String, val promptHint: String) {
     }
 }
 
+@kotlinx.serialization.Serializable
 enum class PosterTheme(val label: String) {
     TERRACOTTA("Bazaar Terracotta"),
     SAFFRON("Festive Saffron"),
@@ -46,6 +49,7 @@ enum class PosterTheme(val label: String) {
     }
 }
 
+@kotlinx.serialization.Serializable
 enum class PostLanguage(val label: String) {
     ENGLISH("English"),
     HINGLISH("Hinglish"),
@@ -57,6 +61,7 @@ enum class PostLanguage(val label: String) {
     }
 }
 
+@kotlinx.serialization.Serializable
 enum class BrandTone(val label: String) {
     WARM_LOCAL("Warm & Local"),
     FESTIVE_VIBRANT("Festive & Vibrant"),
@@ -105,6 +110,7 @@ data class MarketingPost(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+@kotlinx.serialization.Serializable
 data class GeneratedCampaignDraft(
     val title: String,
     val offerBadge: String,

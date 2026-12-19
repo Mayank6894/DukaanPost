@@ -33,7 +33,7 @@ private const val PRIMARY_SHOP_ID = "primary"
 class DukaanRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth
-) {
+) : CampaignRepository {
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
@@ -46,11 +46,11 @@ class DukaanRepository(
     }
 
     /** Delete only the current user's known cloud data. Server reads avoid stale offline snapshots. */
-    suspend fun deleteOwnedAccountData(expectedUserId: String) {
+    override suspend fun deleteOwnedAccountData(expectedUserId: String) {
         val uid = requireUserId()
         check(uid == expectedUserId) { "Signed-in user mismatch" }
         val owner = db.collection("users").document(uid)
-        for (collection in listOf("posts", "shops", "reports")) {
+        for (collection in listOf("posts", "shops", "reports", "social")) {
             while (true) {
                 check(requireUserId() == uid)
                 val page = owner.collection(collection).limit(200).get(com.google.firebase.firestore.Source.SERVER).await()
@@ -64,7 +64,7 @@ class DukaanRepository(
     }
 
     // The operator reviews reports through restricted Firebase console access; no photo is uploaded.
-    suspend fun submitContentReport(platform: String, reason: String, text: String) {
+    override suspend fun submitContentReport(platform: String, reason: String, text: String) {
         val uid = requireUserId()
         db.collection("users").document(uid).collection("reports").document().set(mapOf(
             "userId" to uid, "platform" to platform, "reason" to reason,
@@ -72,7 +72,7 @@ class DukaanRepository(
         )).await()
     }
 
-    fun observeShopProfile(userId: String): Flow<ShopProfile?> = flow {
+    override fun observeShopProfile(userId: String): Flow<ShopProfile?> = flow {
         val uid = requireUserId()
         check(uid == userId) { "Signed-in user mismatch" }
         val docRef = db.collection("users").document(uid)
@@ -105,7 +105,7 @@ class DukaanRepository(
         )
     }
 
-    suspend fun saveShopProfile(profile: ShopProfile): Result<Unit> {
+    override suspend fun saveShopProfile(profile: ShopProfile): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/shops/$PRIMARY_SHOP_ID"
         return try {
             val uid = requireUserId()
@@ -162,7 +162,7 @@ class DukaanRepository(
         }
     }
 
-    fun observePosts(userId: String): Flow<List<MarketingPost>> = flow {
+    override fun observePosts(userId: String): Flow<List<MarketingPost>> = flow {
         val uid = requireUserId()
         check(uid == userId) { "Signed-in user mismatch" }
         val colRef = db.collection("users").document(uid).collection("posts")
@@ -190,7 +190,7 @@ class DukaanRepository(
         )
     }
 
-    suspend fun savePost(post: MarketingPost): Result<String> {
+    override suspend fun savePost(post: MarketingPost): Result<String> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/posts"
         return try {
             val uid = requireUserId()
@@ -240,7 +240,7 @@ class DukaanRepository(
         }
     }
 
-    suspend fun toggleFavorite(postId: String, favorite: Boolean): Result<Unit> {
+    override suspend fun toggleFavorite(postId: String, favorite: Boolean): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/posts/$postId"
         return try {
             val uid = requireUserId()
@@ -262,7 +262,7 @@ class DukaanRepository(
         }
     }
 
-    suspend fun updatePost(post: MarketingPost): Result<Unit> {
+    override suspend fun updatePost(post: MarketingPost): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/posts/${post.id}"
         return try {
             val uid = requireUserId()
@@ -299,7 +299,7 @@ class DukaanRepository(
         }
     }
 
-    suspend fun deletePost(postId: String): Result<Unit> {
+    override suspend fun deletePost(postId: String): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/posts/$postId"
         return try {
             val uid = requireUserId()

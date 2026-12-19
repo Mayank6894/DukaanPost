@@ -37,10 +37,10 @@ object PosterShareHelper {
 
     fun formatShareableCopy(
         title: String, caption: String, callToAction: String,
-        hashtags: List<String>, shopName: String, contactPhone: String
+        hashtags: List<String>, shopName: String, contactPhone: String, website: String = "", social: String = ""
     ): String = listOf(
         title.trim(), caption.trim(), callToAction.trim(),
-        listOf(shopName, contactPhone).filter { it.isNotBlank() }.joinToString(" • "),
+        listOf(shopName, contactPhone, website, social).filter { it.isNotBlank() }.joinToString(" • "),
         hashtags.joinToString(" "), ATTRIBUTION
     ).filter { it.isNotBlank() }.joinToString("\n\n")
 
@@ -90,7 +90,7 @@ object PosterShareHelper {
     fun renderPosterBitmap(
         shopName: String, city: String, contactPhone: String, offerBadge: String,
         headline: String, callToAction: String, theme: PosterTheme, productBitmap: Bitmap?,
-        format: PosterFormat = PosterFormat.PORTRAIT
+        format: PosterFormat = PosterFormat.PORTRAIT, brandLogo: Bitmap? = null
     ): Bitmap {
         val width = format.width
         val height = format.height
@@ -149,6 +149,15 @@ object PosterShareHelper {
         canvas.drawRoundRect(RectF(x, footerTop, w - x, h - 112f), 24f, 24f, paint)
         val contact = listOf(contactPhone, city).filter { it.isNotBlank() }.joinToString(" • ")
         fitText(canvas, contact.ifBlank { "Visit us today" }, x + 24f, footerTop + 19f, cw - 48, 76f, 36f, Color.WHITE, true, 2)
+        brandLogo?.let { logo ->
+            val size = 74f
+            val scale = minOf(size/logo.width,size/logo.height)
+            val dw=logo.width*scale; val dh=logo.height*scale
+            val left=w-x-size; val topLogo=h-100f
+            paint.color=Color.WHITE
+            canvas.drawRoundRect(RectF(left-4,topLogo-4,left+size+4,topLogo+size+4),12f,12f,paint)
+            canvas.drawBitmap(logo,null,RectF(left+(size-dw)/2,topLogo+(size-dh)/2,left+(size+dw)/2,topLogo+(size+dh)/2),Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        }
         fitText(canvas, ATTRIBUTION, x, h - 100f, cw, 42f, 28f, 0xFF58647A.toInt(), false, 1)
         return bitmap
     }

@@ -83,6 +83,8 @@ fun PosterScreen(
     val context = LocalContext.current
     val draft by viewModel.selectedDraft.collectAsStateWithLifecycle()
     val attachedBitmap by viewModel.draftBitmap.collectAsStateWithLifecycle()
+    val localState by viewModel.workspaceState.collectAsStateWithLifecycle()
+    val logo = remember(localState.brand.logo) { viewModel.workspace.bitmap(localState.brand.logo) }
     val shopState by viewModel.shopProfileState.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSavingPost.collectAsStateWithLifecycle()
     val shopProfile: ShopProfile? = (shopState as? UiState.Success)?.data
@@ -99,7 +101,7 @@ fun PosterScreen(
                 context.contentResolver.openOutputStream(uri)?.use {
                     check(image.compress(Bitmap.CompressFormat.PNG, 100, it))
                 } ?: error("Unable to open file")
-            }.onSuccess { viewModel.notifyMessage("Poster exported.") }
+            }.onSuccess { viewModel.notifyMessage("Poster downloaded successfully.") }
              .onFailure { viewModel.notifyMessage("Could not save poster.") }
         }
     }
@@ -154,15 +156,15 @@ fun PosterScreen(
             val shopDisplayName = shopProfile?.shopName?.ifBlank { null } ?: "My Local Dukaan"
             val cityDisplay = shopProfile?.city.orEmpty()
             val phoneDisplay = shopProfile?.contactPhone.orEmpty()
-            val preview = remember(currentDraft, shopDisplayName, cityDisplay, phoneDisplay, attachedBitmap, format) {
+            val preview = remember(currentDraft, shopDisplayName, cityDisplay, phoneDisplay, attachedBitmap, format, logo) {
                 PosterShareHelper.renderPosterBitmap(
                     shopDisplayName, cityDisplay, phoneDisplay, currentDraft.offerBadge,
-                    currentDraft.title, currentDraft.callToAction, currentDraft.posterTheme, attachedBitmap, format
+                    currentDraft.title, currentDraft.callToAction, currentDraft.posterTheme, attachedBitmap, format, logo
                 )
             }
             val copyText = PosterShareHelper.formatShareableCopy(
                 currentDraft.title, currentDraft.caption, currentDraft.callToAction,
-                currentDraft.hashtags, shopDisplayName, phoneDisplay
+                currentDraft.hashtags, shopDisplayName, phoneDisplay, localState.brand.website, localState.brand.social
             )
 
             Column(
@@ -286,12 +288,10 @@ fun PosterScreen(
                                 exportingVideo = true
                                 scope.launch {
                                     try {
-                                        val vertical = PosterShareHelper.renderPosterBitmap(
-                                            shopDisplayName, cityDisplay, phoneDisplay, currentDraft.offerBadge,
-                                            currentDraft.title, currentDraft.callToAction, currentDraft.posterTheme,
-                                            attachedBitmap, PosterFormat.STORY
-                                        )
-                                        val file = withTimeout(90_000) { PosterVideoExporter.export(context, vertical) }
+                                        val slides = viewModel.selectedExportPhotos().map { photo ->
+                                            PosterShareHelper.renderPosterBitmap(shopDisplayName, cityDisplay, phoneDisplay, currentDraft.offerBadge, currentDraft.title, currentDraft.callToAction, currentDraft.posterTheme, photo, PosterFormat.STORY, logo)
+                                        }.ifEmpty { listOf(PosterShareHelper.renderPosterBitmap(shopDisplayName, cityDisplay, phoneDisplay, currentDraft.offerBadge, currentDraft.title, currentDraft.callToAction, currentDraft.posterTheme, attachedBitmap, PosterFormat.STORY, logo)) }
+                                        val file = try { withTimeout(100_000) { PosterVideoExporter.exportSlides(context, slides) } } finally { slides.forEach { it.recycle() } }
                                         PosterShareHelper.shareFile(context, file, "video/mp4", copyText)
                                     } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                                         viewModel.notifyMessage("Video export timed out. Try again.")
@@ -305,8 +305,8 @@ fun PosterScreen(
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (exportingVideo) "Exporting video…" else "Create 7-sec vertical video") }
-                        Text("Silent poster clip for Status, Reels or Shorts. AI script is available in the caption; this is not full-motion AI video.", style = MaterialTheme.typography.bodySmall)
+                        ) { Text(if (exportingVideo) "Exporting video…" else "Create vertical video") }
+                        Text("Silent 7-second poster clip or multi-photo slideshow for Status, Reels or Shorts. AI script is available in the caption; this is not full-motion AI video.", style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(onClick = {
                             runCatching {
                                 PosterShareHelper.openCalendarReminder(context, currentDraft.title, currentDraft.platform.label, copyText)
@@ -321,6 +321,7 @@ fun PosterScreen(
                             Button(
                                 onClick = {
                                     runCatching { PosterShareHelper.sharePoster(context, preview, copyText) }
+                                        .onSuccess { viewModel.notifyMessage("Share opened. Confirm your post in the selected app.") }
                                         .onFailure { viewModel.notifyMessage("Unable to share poster.") }
                                 },
                                 modifier = Modifier

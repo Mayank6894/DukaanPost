@@ -1,6 +1,16 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
 import android.graphics.Bitmap
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.AlertDialog
+import com.example.local.MAX_CAMPAIGN_PHOTOS
+import com.example.local.LocalCampaign
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
@@ -50,6 +60,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +83,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -95,7 +108,8 @@ import com.example.viewmodel.DukaanViewModel
 fun StudioScreen(
     viewModel: DukaanViewModel,
     onOpenPoster: () -> Unit,
-    onOpenShopProfile: () -> Unit
+    onOpenShopProfile: () -> Unit,
+    onOpenWorkspace: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val shopState by viewModel.shopProfileState.collectAsStateWithLifecycle()
@@ -106,63 +120,73 @@ fun StudioScreen(
 
     val shopProfile: ShopProfile? = (shopState as? UiState.Success)?.data
 
-    var briefText by rememberSaveable { mutableStateOf("") }
-    var confirmedOffer by rememberSaveable { mutableStateOf("") }
-    var safeInputConfirmed by remember { mutableStateOf(false) }
-    LaunchedEffect(briefText, confirmedOffer, attachedBitmap) { safeInputConfirmed = false }
-    var selectedMask by rememberSaveable { mutableStateOf(1 shl MarketingPlatform.WHATSAPP.ordinal) }
+    val localState by viewModel.workspaceState.collectAsStateWithLifecycle()
+    val active = localState.current ?: return
+    val photos by viewModel.photoState.collectAsStateWithLifecycle()
+    val photoBusy by viewModel.photoBusy.collectAsStateWithLifecycle()
+    val assistantBusy by viewModel.assistantBusy.collectAsStateWithLifecycle()
+    val briefText = active.brief
+    val confirmedOffer = active.offer
+    var safeInputConfirmed by remember(active.id) { mutableStateOf(false) }
+    LaunchedEffect(active.id, active.brief, active.offer, active.photos) { safeInputConfirmed = false }
+    val selectedMask = active.platforms
     val selectedPlatforms = MarketingPlatform.entries.filter { selectedMask and (1 shl it.ordinal) != 0 }
     val drafts by viewModel.drafts.collectAsStateWithLifecycle()
     val generationNote by viewModel.generationNote.collectAsStateWithLifecycle()
-    val busy = genState is AiGenState.Loading || genState is AiGenState.Streaming
-    var selectedCampaign by rememberSaveable { mutableStateOf(CampaignType.PRODUCT_SPOTLIGHT) }
-    var selectedLanguage by rememberSaveable { mutableStateOf(PostLanguage.ENGLISH) }
-    var selectedTone by rememberSaveable { mutableStateOf(BrandTone.WARM_LOCAL) }
-    var initializedFromProfile by rememberSaveable { mutableStateOf(false) }
-
-    LaunchedEffect(shopProfile) {
-        if (!initializedFromProfile && shopProfile != null) {
-            selectedLanguage = PostLanguage.fromLabel(shopProfile.preferredLanguage)
-            selectedTone = BrandTone.fromLabel(shopProfile.brandTone)
-            initializedFromProfile = true
+    val busy = genState is AiGenState.Loading || genState is AiGenState.Streaming || photoBusy || assistantBusy
+    val selectedCampaign = active.type
+    val selectedLanguage = active.language
+    val selectedTone = active.tone
+    var editingIndex by remember(active.id) { mutableStateOf<Int?>(null) }
+    var variantsIndex by remember(active.id) { mutableStateOf<Int?>(null) }
+    variantsIndex?.let { i -> active.photos.getOrNull(i)?.let { photo ->
+        PhotoVariantsDialog(viewModel, i, photo, onClose={ variantsIndex=null })
+    }}
+    var showAssistantConsent by remember { mutableStateOf(false) }
+    var showPublish by remember { mutableStateOf(false) }
+    var showSchedule by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    var scrollToResult by remember { mutableStateOf(false) }
+    var resultOffset by remember { mutableStateOf(0) }
+    LaunchedEffect(genState, resultOffset) {
+        if (genState is AiGenState.Success && scrollToResult && resultOffset > 0) {
+            scroll.animateScrollTo(resultOffset)
+            scrollToResult = false
         }
     }
-
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            val bitmap: Bitmap? = try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    val source = ImageDecoder.createSource(context.contentResolver, uri)
-                    ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                        val largest = maxOf(info.size.width, info.size.height)
-                        if (largest > 1600) {
-                            val scale = 1600f / largest
-                            decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
-                        }
-                        decoder.isMutableRequired = true
-                    }
-                } else {
-                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
-                    var sample = 1
-                    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
-                    context.contentResolver.openInputStream(uri)?.use {
-                        android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
-                    }
-                }
-            } catch (_: Exception) {
-                null
-            }
-            if (bitmap != null) {
-                viewModel.setAttachedBitmap(bitmap)
-            } else {
-                viewModel.notifyMessage("Unable to load selected image.")
-            }
+    val photoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_CAMPAIGN_PHOTOS)) { uris ->
+        if (uris.isNotEmpty()) viewModel.addPhotos(uris)
+    }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        bitmap?.let { viewModel.addCameraPhoto(it) }
+    }
+    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spoken.isNullOrBlank()) {
+                viewModel.editForm { it.copy(brief = listOf(it.brief, spoken).filter(String::isNotBlank).joinToString("\n").take(1500)) }
+                viewModel.notifyMessage("Voice added. Check product names, prices and offers.")
+            } else viewModel.notifyMessage("No speech recognized. Please try again.")
         }
     }
+    editingIndex?.let { index ->
+        val bitmap = photos.getOrNull(index)
+        val ref = active.photos.getOrNull(index)
+        if (bitmap != null && ref != null) {
+            val original = remember(ref.original) { viewModel.workspace.bitmap(ref.original) ?: bitmap }
+            PhotoStudioDialog(bitmap, original, onDismiss = { editingIndex = null }, onApply = {
+                viewModel.applyPhoto(index, it); editingIndex = null
+            })
+        }
+    }
+    if(showAssistantConsent) AlertDialog(
+        onDismissRequest={showAssistantConsent=false}, title={Text("AI brief assistant")},
+        text={Text(if (com.example.BuildConfig.OFFLINE_PREVIEW) "Offline preview formats your brief locally. No Gemini request is made." else "Only non-personal product information will be sent to Gemini. Its free service may use input and responses to improve services. Check every fact, price and offer after AI organizes the text.")},
+        confirmButton={TextButton({showAssistantConsent=false;viewModel.improveBrief(briefText)}){Text("Confirm and improve")}},
+        dismissButton={TextButton({showAssistantConsent=false}){Text("Cancel")}}
+    )
+    if(showPublish) PublishReviewDialog(viewModel,shopProfile,{showPublish=false})
+    if(showSchedule) ScheduleCampaignDialog(viewModel,{showSchedule=false},onOpenWorkspace)
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -172,11 +196,16 @@ fun StudioScreen(
             modifier = Modifier
                 .widthIn(max = 680.dp)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text("Create campaign", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                Text("Create campaign", style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                TextButton({viewModel.newLocalCampaign()},enabled=!busy){Text("New")}
+                TextButton(onOpenWorkspace,enabled=!busy){Text("Drafts")}
+            }
+            Text("Editing locally • changes auto-save",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.secondary)
             Text("Add a product photo or describe your offer. Choose where you want to share.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // Main Campaign Generator Card
             ElevatedCard(
@@ -197,7 +226,8 @@ fun StudioScreen(
 
                     OutlinedTextField(
                         value = briefText,
-                        onValueChange = { briefText = it.take(1500) },
+                        onValueChange = { value -> viewModel.editForm { it.copy(brief = value.take(1500)) } },
+                        enabled = !busy,
                         label = { Text("What are you promoting today?") },
                         placeholder = { Text("Product, price, confirmed offer, stock or expiry (optional)") },
                         minLines = 3,
@@ -210,7 +240,8 @@ fun StudioScreen(
 
                     OutlinedTextField(
                         value = confirmedOffer,
-                        onValueChange = { confirmedOffer = it.take(30) },
+                        onValueChange = { value -> viewModel.editForm { it.copy(offer = value.take(30)) } },
+                        enabled = !busy,
                         label = { Text("Exact offer / price (optional)") },
                         placeholder = { Text("e.g. ₹499 or 20% OFF") },
                         singleLine = true,
@@ -218,53 +249,47 @@ fun StudioScreen(
                         supportingText = { Text("Copied exactly onto your poster. Leave blank for no offer badge.") }
                     )
 
-                    // Optional Product Photo Attachment (Zero-Permission Android Photo Picker)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            },
-                            modifier = Modifier.testTag("pick_photo_button")
-                        ) {
-                            Icon(
-                                Icons.Rounded.AddPhotoAlternate,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(if (attachedBitmap == null) "Attach Product Photo" else "Change Photo")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(onClick = {
+                            runCatching { voiceLauncher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (selectedLanguage == PostLanguage.ENGLISH) "en-IN" else "hi-IN")
+                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Tell us about your product and offer")
+                            }) }.onFailure { viewModel.notifyMessage("Voice recognition is unavailable on this device.") }
+                        },enabled=!busy) {
+                            Icon(Icons.Rounded.Mic,null,Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Speak details")
                         }
-
-                        if (attachedBitmap != null) {
-                            Box {
-                                Image(
-                                    bitmap = attachedBitmap!!.asImageBitmap(),
-                                    contentDescription = "Selected product photo",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                )
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                                    shape = CircleShape,
-                                    modifier = Modifier.align(Alignment.TopEnd)
-                                ) {
-                                    IconButton(
-                                        onClick = { viewModel.setAttachedBitmap(null) },
-                                        modifier = Modifier.testTag("remove_photo_button")
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Close,
-                                            contentDescription = "Remove product photo",
-                                            modifier = Modifier.size(16.dp)
-                                        )
+                        FilledTonalButton({showAssistantConsent=true},enabled=!busy&&briefText.isNotBlank()){
+                            Icon(Icons.Rounded.AutoAwesome,null,Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(if(assistantBusy) "Organizing…" else "AI improve")
+                        }
+                    }
+                    Text("Voice uses your device's speech service. Check all numbers before continuing.",style=MaterialTheme.typography.bodySmall)
+                    Text("Product photos (${active.photos.size}/5)",style=MaterialTheme.typography.titleMedium)
+                    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        OutlinedButton(onClick={photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},enabled=!busy&&active.photos.size<MAX_CAMPAIGN_PHOTOS,modifier=Modifier.testTag("pick_photo_button")){
+                            Icon(Icons.Rounded.AddPhotoAlternate,null,Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Add photos")
+                        }
+                        OutlinedButton(onClick={runCatching { cameraLauncher.launch(null) }.onFailure { viewModel.notifyMessage("Camera unavailable.") }},enabled=!busy&&active.photos.size<MAX_CAMPAIGN_PHOTOS){
+                            Icon(Icons.Rounded.CameraAlt,null,Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Camera")
+                        }
+                    }
+                    if(photoBusy) { LinearProgressIndicator(modifier=Modifier.fillMaxWidth()); Text("Preparing product photos and design options…") }
+                    Text("Every new photo gets six studio designs. Background removal uses on-device AI when available; otherwise designs retain the original background.",style=MaterialTheme.typography.bodySmall)
+                    if(photos.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        photos.forEachIndexed { index, bitmap ->
+                            OutlinedCard(Modifier.width(138.dp)){
+                                Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                                    Box {
+                                        Image(bitmap.asImageBitmap(),"Product photo ${index+1}",Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(10.dp)),contentScale=ContentScale.Crop)
+                                        Surface(modifier=Modifier.align(Alignment.TopEnd),shape=CircleShape,color=MaterialTheme.colorScheme.surface){
+                                            IconButton({viewModel.removePhoto(index)},enabled=!busy,modifier=Modifier.size(32.dp).testTag("remove_photo_button")){
+                                                Icon(Icons.Rounded.Close,"Remove photo",Modifier.size(16.dp))
+                                            }
+                                        }
                                     }
+                                    TextButton({variantsIndex=index},enabled=!busy&&active.photos.getOrNull(index)?.variants?.isNotEmpty()==true,modifier=Modifier.fillMaxWidth()){Text("6 designs")}
+                                    TextButton({editingIndex=index},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("AI edit")}
+                                    TextButton({viewModel.makeCover(index)},enabled=!busy&&index!=0,modifier=Modifier.fillMaxWidth()){Text(if(index==0) "Cover" else "Make cover")}
                                 }
                             }
                         }
@@ -277,7 +302,7 @@ fun StudioScreen(
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("${selectedPlatforms.size} selected", style = MaterialTheme.typography.labelMedium)
-                        TextButton(onClick = { selectedMask = if (selectedPlatforms.size == MarketingPlatform.entries.size) 0 else (1 shl MarketingPlatform.entries.size) - 1 }, enabled = !busy) {
+                        TextButton(onClick = { viewModel.editForm { it.copy(platforms = if (selectedPlatforms.size == MarketingPlatform.entries.size) 0 else (1 shl MarketingPlatform.entries.size) - 1) } }, enabled = !busy) {
                             Text(if (selectedPlatforms.size == MarketingPlatform.entries.size) "Clear all" else "Select all")
                         }
                     }
@@ -285,7 +310,7 @@ fun StudioScreen(
                         MarketingPlatform.entries.forEach { platform ->
                             FilterChip(
                                 selected = platform in selectedPlatforms,
-                                onClick = { selectedMask = selectedMask xor (1 shl platform.ordinal) },
+                                onClick = { viewModel.editForm { it.copy(platforms = selectedMask xor (1 shl platform.ordinal)) } },
                                 enabled = !busy,
                                 label = { Text(platform.label) }
                             )
@@ -304,7 +329,7 @@ fun StudioScreen(
                         CampaignType.entries.forEach { type ->
                             FilterChip(
                                 selected = selectedCampaign == type,
-                                onClick = { selectedCampaign = type },
+                                onClick = { viewModel.editForm { it.copy(type = type) } },
                                 label = { Text(type.label) }
                             )
                         }
@@ -322,7 +347,7 @@ fun StudioScreen(
                         PostLanguage.entries.forEach { lang ->
                             FilterChip(
                                 selected = selectedLanguage == lang,
-                                onClick = { selectedLanguage = lang },
+                                onClick = { viewModel.editForm { it.copy(language = lang) } },
                                 label = { Text(lang.label) }
                             )
                         }
@@ -334,7 +359,7 @@ fun StudioScreen(
                         BrandTone.entries.forEach { tone ->
                             FilterChip(
                                 selected = selectedTone == tone,
-                                onClick = { selectedTone = tone },
+                                onClick = { viewModel.editForm { it.copy(tone = tone) } },
                                 label = { Text(tone.label) }
                             )
                         }
@@ -343,11 +368,13 @@ fun StudioScreen(
                     Text("Free AI: Google may use submitted product details, photos and responses to improve its services, including human review. Do not include names, phone numbers, customer data, people’s faces or confidential information. Your saved shop contact details are not sent automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = safeInputConfirmed, onCheckedChange = { safeInputConfirmed = it }, enabled = !busy)
-                        Text("I confirm this brief and photo contain only non-personal, non-confidential product information.", style = MaterialTheme.typography.bodySmall)
+                        Text("I confirm this brief and photos contain only non-personal, non-confidential product information.", style = MaterialTheme.typography.bodySmall)
                     }
+                    OutlinedButton({ viewModel.saveLocalDraft(); onOpenWorkspace() },modifier=Modifier.fillMaxWidth(),enabled=!busy&&active.hasContent) { Text("Save Draft") }
                     Button(
                         onClick = {
                             safeInputConfirmed = false
+                            scrollToResult = true
                             viewModel.generateCampaign(
                                 brief = briefText,
                                 confirmedOffer = confirmedOffer,
@@ -440,6 +467,7 @@ fun StudioScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onGloballyPositioned { resultOffset = (it.positionInRoot().y + scroll.value).toInt().coerceAtLeast(1) }
                         .testTag("generated_result_card")
                 ) {
                     Column(
@@ -544,6 +572,11 @@ fun StudioScreen(
                             }
                         }
 
+                        Button({showPublish=true},modifier=Modifier.fillMaxWidth(), enabled=!busy) { Text("Publish Now") }
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            OutlinedButton({viewModel.saveLocalDraft();onOpenWorkspace()},modifier=Modifier.weight(1f),enabled=!busy){Text("Save Draft")}
+                            OutlinedButton({showSchedule=true},modifier=Modifier.weight(1f),enabled=!busy){Text("Schedule")}
+                        }
                         // Action Buttons Row
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -572,7 +605,7 @@ fun StudioScreen(
                             ) {
                                 Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (isSavingPost) "Saving…" else "Save")
+                                Text(if (isSavingPost) "Saving…" else "Save to library")
                             }
 
                             OutlinedButton(
@@ -583,7 +616,8 @@ fun StudioScreen(
                                         callToAction = successDraft.callToAction,
                                         hashtags = successDraft.hashtags,
                                         shopName = shopProfile?.shopName.orEmpty(),
-                                        contactPhone = shopProfile?.contactPhone.orEmpty()
+                                        contactPhone = shopProfile?.contactPhone.orEmpty(),
+                                        website = localState.brand.website, social = localState.brand.social
                                     )
                                     PosterShareHelper.copyToClipboard(context, "DukaanPost Copy", copyText)
                                     viewModel.notifyMessage("Caption copied to clipboard!")
@@ -603,9 +637,10 @@ fun StudioScreen(
                                         callToAction = successDraft.callToAction,
                                         hashtags = successDraft.hashtags,
                                         shopName = shopProfile?.shopName.orEmpty(),
-                                        contactPhone = shopProfile?.contactPhone.orEmpty()
+                                        contactPhone = shopProfile?.contactPhone.orEmpty(),
+                                        website = localState.brand.website, social = localState.brand.social
                                     )
-                                    PosterShareHelper.shareTextOnly(context, shareText, successDraft.title)
+                                    runCatching { PosterShareHelper.shareTextOnly(context, shareText, successDraft.title) }.onSuccess { viewModel.notifyMessage("Share opened. Confirm the post in the selected app.") }.onFailure { viewModel.notifyMessage("Unable to open sharing.") }
                                 },
                                 modifier = Modifier.testTag("share_text_button")
                             ) {
@@ -691,10 +726,7 @@ fun StudioScreen(
                                             modifier = Modifier
                                                 .width(220.dp)
                                                 .clickable {
-                                                    briefText = idea.promptSummary
-                                                    confirmedOffer = ""
-                                                    selectedMask = 1 shl idea.platform.ordinal
-                                                    selectedCampaign = idea.campaignType
+                                                    viewModel.editForm { it.copy(brief=idea.promptSummary,offer="",platforms=1 shl idea.platform.ordinal,type=idea.campaignType) }
                                                 }
                                         ) {
                                             Column(

@@ -1,7 +1,12 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.example.R
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -51,11 +56,13 @@ fun AppTourScreen(onFinish: () -> Unit, embedded: Boolean = false) {
         LinearProgressIndicator(progress = { (index + 1f) / steps.size }, modifier = Modifier.fillMaxWidth())
         Text(if (hindi) "Step ${index + 1} / ${steps.size}" else "Step ${index + 1} of ${steps.size}", style = MaterialTheme.typography.labelMedium)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Box(Modifier.fillMaxWidth().height(210.dp).background(Brush.linearGradient(listOf(Color(0xFF12233B), step.color)), RoundedCornerShape(28.dp)), contentAlignment = Alignment.Center) {
-                Surface(shape = CircleShape, color = Color.White.copy(alpha = .16f)) {
-                    Icon(step.icon, null, Modifier.padding(26.dp).size(78.dp), tint = Color.White)
-                }
-            }
+            val illustrations = listOf(R.drawable.tour_shop, R.drawable.tour_create, R.drawable.tour_design, R.drawable.tour_share, R.drawable.tour_plan)
+            Image(
+                painter = painterResource(illustrations[index]),
+                contentDescription = null,
+                modifier = Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(28.dp)),
+                contentScale = ContentScale.Crop
+            )
             Text(step.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text(step.description, style = MaterialTheme.typography.bodyLarge)
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {

@@ -154,6 +154,37 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    match /users/{userId}/social/{recordId} {
+      allow get, delete: if isOwner(userId) && recordId == 'profile';
+      allow list: if isOwner(userId);
+      allow create, update: if isOwner(userId) && recordId == 'profile' &&
+        incoming().keys().hasOnly(['whatsapp','instagram','youtube','facebook']) &&
+        incoming().keys().hasAll(['whatsapp','instagram','youtube','facebook']) &&
+        incoming().whatsapp is string && incoming().whatsapp.size() <= 150 &&
+        incoming().instagram is string && incoming().instagram.size() <= 150 &&
+        incoming().youtube is string && incoming().youtube.size() <= 150 &&
+        incoming().facebook is string && incoming().facebook.size() <= 150;
+    }
+    function isPlanOwner() {
+      return request.auth != null && request.auth.token.email_verified == true &&
+        request.auth.token.email == 'mayank.agarwal6894@gmail.com';
+    }
+    function validPlanFeatures(features) {
+      return features is list && features.size() <= 9 && features.hasOnly([
+        'AI campaigns','AI photo designs','Posters','Video export','Product library',
+        'Brand kit','Campaign calendar','Advanced drafts','Marketing ideas']);
+    }
+    match /app_config/plans {
+      allow get: if request.auth != null;
+      allow create, update: if isPlanOwner() &&
+        incoming().keys().hasOnly(['monthly','annual','free','pro']) &&
+        incoming().keys().hasAll(['monthly','annual','free','pro']) &&
+        incoming().monthly is int && incoming().monthly >= 0 && incoming().monthly <= 100000 &&
+        incoming().annual is int && incoming().annual >= 0 && incoming().annual <= 100000 &&
+        validPlanFeatures(incoming().free) && validPlanFeatures(incoming().pro);
+      allow list, delete: if false;
+    }
+
     // Only the trusted billing backend may write entitlements. No client can grant itself Pro.
     match /users/{userId}/billing/{recordId} {
       allow get: if isOwner(userId) && recordId == 'entitlement';

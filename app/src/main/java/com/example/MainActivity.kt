@@ -65,6 +65,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.toRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -75,13 +76,16 @@ import com.example.data.DukaanRepository
 import com.example.firebase.configureAppCheck
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.AppTourScreen
-import com.example.ui.screens.OfflinePreviewScreen
+import com.example.data.PreviewRepository
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import com.example.ui.screens.PlansScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.PosterScreen
 import com.example.ui.screens.SavedPostsScreen
 import com.example.ui.screens.ShopProfileScreen
 import com.example.ui.screens.StudioScreen
+import com.example.ui.screens.WorkspaceScreen
 import com.example.ui.theme.DukaanPostTheme
 import com.example.viewmodel.DukaanViewModel
 import com.google.firebase.Firebase
@@ -104,6 +108,9 @@ data object PosterRoute
 
 @Serializable
 data object SavedRoute
+
+@Serializable
+data class WorkspaceRoute(val tab: String = "Drafts")
 
 @Serializable
 data object ShopRoute
@@ -159,7 +166,7 @@ private fun DukaanPostEntry() {
     if (!hasSeen) {
         AppTourScreen(onFinish = { finishTour() })
     } else {
-        if (BuildConfig.OFFLINE_PREVIEW) OfflinePreviewScreen(onTour = { showTour = true })
+        if (BuildConfig.OFFLINE_PREVIEW) AuthenticatedDukaanShell(currentUserId = "offline-preview", onTour = { showTour = true })
         else DukaanPostApp(onTour = { showTour = true })
         if (showTour) {
             Dialog(onDismissRequest = { finishTour() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -204,10 +211,9 @@ private fun AuthenticatedDukaanShell(currentUserId: String, onTour: () -> Unit) 
                     "APPLICATION_KEY missing from CreationExtras"
                 }
                 val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
                 DukaanViewModel(
-                    repository = DukaanRepository(db),
-                    aiService = MarketingAiService(),
+                    repository = if (BuildConfig.OFFLINE_PREVIEW) PreviewRepository(app) else DukaanRepository(FirebaseFirestore.getInstance(databaseId)),
+                    aiService = if (BuildConfig.OFFLINE_PREVIEW) null else MarketingAiService(),
                     currentUserId = currentUserId,
                     appContext = app.applicationContext
                 )
@@ -220,9 +226,13 @@ private fun AuthenticatedDukaanShell(currentUserId: String, onTour: () -> Unit) 
     val currentDestination = backStackEntry?.destination
     val snackbarHostState = remember { SnackbarHostState() }
 
+    var showShopSuccess by remember { mutableStateOf(false) }
+    if (showShopSuccess) AlertDialog(onDismissRequest = { showShopSuccess = false },
+        title = { Text("✓ Shop saved successfully") }, text = { Text("Your shop details are ready. Start creating your next campaign.") },
+        confirmButton = { TextButton({ showShopSuccess = false }) { Text("Continue") } })
     LaunchedEffect(dukaanViewModel) {
         dukaanViewModel.actionMessage.collect { msg ->
-            snackbarHostState.showSnackbar(msg)
+            if (msg == "Shop profile saved successfully!") showShopSuccess = true else snackbarHostState.showSnackbar(msg)
         }
     }
 
@@ -249,7 +259,7 @@ private fun AuthenticatedDukaanShell(currentUserId: String, onTour: () -> Unit) 
                             Surface(color = MaterialTheme.colorScheme.primary, shape = androidx.compose.foundation.shape.RoundedCornerShape(9.dp)) {
                                 Image(painterResource(R.drawable.ic_dukaan_mark), null, Modifier.padding(4.dp).size(24.dp))
                             }
-                            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+                            Text(if (BuildConfig.OFFLINE_PREVIEW) "DukaanPost • Preview" else stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
                         }
                     },
                     actions = {
@@ -322,7 +332,8 @@ private fun AuthenticatedDukaanShell(currentUserId: String, onTour: () -> Unit) 
                             onPoster = { navigateTopLevel(PosterRoute) },
                             onSaved = { navigateTopLevel(SavedRoute) },
                             onShop = { navigateTopLevel(ShopRoute) },
-                            onPlans = { navController.navigate(PlansRoute) })
+                            onPlans = { navController.navigate(PlansRoute) },
+                            onWorkspace = { tab -> navController.navigate(WorkspaceRoute(tab)) })
                     }
                     composable<PlansRoute> {
                         PlansScreen(currentUserId, onBack = { navController.popBackStack() })
@@ -331,7 +342,8 @@ private fun AuthenticatedDukaanShell(currentUserId: String, onTour: () -> Unit) 
                         StudioScreen(
                             viewModel = dukaanViewModel,
                             onOpenPoster = { navigateTopLevel(PosterRoute) },
-                            onOpenShopProfile = { navigateTopLevel(ShopRoute) }
+                            onOpenShopProfile = { navigateTopLevel(ShopRoute) },
+                            onOpenWorkspace = { navController.navigate(WorkspaceRoute()) }
                         )
                     }
                     composable<PosterRoute> {
@@ -350,8 +362,16 @@ private fun AuthenticatedDukaanShell(currentUserId: String, onTour: () -> Unit) 
                             onNavigateToStudio = { navigateTopLevel(StudioRoute) }
                         )
                     }
+                    composable<WorkspaceRoute> { entry ->
+                        WorkspaceScreen(dukaanViewModel, entry.toRoute<WorkspaceRoute>().tab,
+                            onEditor = { navigateTopLevel(StudioRoute) },
+                            onShop = { navigateTopLevel(ShopRoute) },
+                            onBack = { navController.popBackStack() })
+                    }
                     composable<ShopRoute> {
-                        ShopProfileScreen(viewModel = dukaanViewModel)
+                        ShopProfileScreen(viewModel = dukaanViewModel, onSaved = {
+                            if (navController.currentDestination?.hasRoute<ShopRoute>() == true) navigateTopLevel(HomeRoute)
+                        })
                     }
                 }
             }

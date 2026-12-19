@@ -219,3 +219,28 @@ test("AI reports are private, validated and deletable; entitlements are server-w
   await assertSucceeds(billing.get());
   await assertFails(bob.collection("users").doc(ALICE_UID).collection("billing").doc("entitlement").get());
 });
+
+test("social profiles are private and accept only public handle fields", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bob = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ref = alice.doc("users/"+ALICE_UID+"/social/profile");
+  const payload = {whatsapp:"",instagram:"@shop",youtube:"",facebook:""};
+  await assertSucceeds(ref.set(payload));
+  await assertSucceeds(ref.get());
+  await assertFails(bob.doc("users/"+ALICE_UID+"/social/profile").get());
+  await assertFails(ref.set({...payload,password:"no"}));
+  await assertSucceeds(ref.delete());
+});
+
+test("only the verified plan owner may change proposed pricing and allowed features", async () => {
+  const owner = testEnv.authenticatedContext("owner", {email:"mayank.agarwal6894@gmail.com",email_verified:true}).firestore();
+  const unverified = testEnv.authenticatedContext("fake", {email:"mayank.agarwal6894@gmail.com",email_verified:false}).firestore();
+  const user = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const plan = {monthly:199, annual:1999, free:["Posters"], pro:["Posters","AI campaigns"]};
+  await assertSucceeds(owner.doc("app_config/plans").set(plan));
+  await assertSucceeds(user.doc("app_config/plans").get());
+  await assertFails(user.doc("app_config/plans").set(plan));
+  await assertFails(unverified.doc("app_config/plans").set(plan));
+  await assertFails(owner.doc("app_config/plans").set({...plan, monthly:-1}));
+  await assertFails(owner.doc("app_config/plans").set({...plan, pro:["Unrecognized feature"]}));
+});
