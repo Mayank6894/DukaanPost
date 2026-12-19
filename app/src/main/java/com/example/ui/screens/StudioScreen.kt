@@ -129,6 +129,14 @@ fun StudioScreen(
     val assistantBusy by viewModel.assistantBusy.collectAsStateWithLifecycle()
     val briefSuggestion by viewModel.briefSuggestion.collectAsStateWithLifecycle()
     val briefError by viewModel.briefError.collectAsStateWithLifecycle()
+    val aiConnectConfig by viewModel.aiConfig.collectAsStateWithLifecycle()
+    var aiDialog by rememberSaveable(active.id) { mutableStateOf("") }
+    if(aiConnectConfig.enabled) when(aiDialog) {
+        "photos" -> AiPhotoshootDialog(viewModel){aiDialog=""}
+        "gallery" -> AiGalleryDialog(viewModel){aiDialog=""}
+        "brief" -> AiBriefDialog(viewModel){aiDialog=""}
+        "content" -> AiContentDialog(viewModel){aiDialog=""}
+    }
     val briefText = active.brief
     val confirmedOffer = active.offer
     var safeInputConfirmed by remember(active.id) { mutableStateOf(false) }
@@ -230,7 +238,7 @@ fun StudioScreen(
             val stepTitles = listOf("Product details", "Product photos", "Platforms", "Style & generate", "Review & publish")
             Text("Step $step of 5 • ${stepTitles[step-1]}", style=MaterialTheme.typography.titleMedium, modifier=Modifier.testTag("campaign_step"))
             LinearProgressIndicator(progress={step/5f},modifier=Modifier.fillMaxWidth())
-            if(com.example.BuildConfig.OFFLINE_PREVIEW) Text("Offline preview • templates only; no AI cloud calls",style=MaterialTheme.typography.labelSmall)
+            if(com.example.BuildConfig.OFFLINE_PREVIEW) Text("Preview • local templates; external AI Connect uses your own browser/app (no in-app cloud calls)",style=MaterialTheme.typography.labelSmall)
             // Main Campaign Generator Card
             if(step<5) ElevatedCard(
                 shape = RoundedCornerShape(22.dp),
@@ -292,6 +300,7 @@ fun StudioScreen(
                         Text(briefError,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
                         TextButton({viewModel.formatBriefLocally(briefText)},enabled=!busy&&briefText.isNotBlank()){Text("Format locally (no AI)")}
                     }
+                    if(aiConnectConfig.enabled) OutlinedButton({aiDialog="brief"},enabled=!busy&&briefText.isNotBlank(),modifier=Modifier.fillMaxWidth().testTag("ai_connect_brief")){Text("Improve with my Gemini")}
                     Text("Voice uses your device's speech service. Check all numbers before continuing.",style=MaterialTheme.typography.bodySmall)
                     }
                     if(step==2){
@@ -303,6 +312,10 @@ fun StudioScreen(
                         OutlinedButton(onClick={runCatching { cameraLauncher.launch(null) }.onFailure { viewModel.notifyMessage("Camera unavailable.") }},enabled=!busy&&active.photos.size<MAX_CAMPAIGN_PHOTOS){
                             Icon(Icons.Rounded.CameraAlt,null,Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Camera")
                         }
+                    }
+                    if(aiConnectConfig.enabled) {
+                        Button({aiDialog="photos"},enabled=!busy,modifier=Modifier.fillMaxWidth().testTag("ai_connect_photos")){Text("AI Photoshoot with Gemini")}
+                        OutlinedButton({aiDialog="gallery"},enabled=!busy,modifier=Modifier.fillMaxWidth().testTag("ai_connect_gallery")){Text("AI Gallery (${active.aiGallery.size} imported)")}
                     }
                     if(photoBusy) { LinearProgressIndicator(modifier=Modifier.fillMaxWidth()); Text("Preparing product photos and design options…") }
                     Text("Every new photo gets six local studio layouts (not generative photoshoots). Background removal uses on-device AI in the connected app when available.",style=MaterialTheme.typography.bodySmall)
@@ -402,6 +415,10 @@ fun StudioScreen(
                         }
                     }
 
+                    if(aiConnectConfig.enabled) {
+                        Button({aiDialog="content"},enabled=!busy&&selectedPlatforms.isNotEmpty()&&active.hasContent,modifier=Modifier.fillMaxWidth().testTag("ai_connect_content")){Text("AI Content Writer • My Gemini")}
+                        Text("Use your own Gemini account, then import its response. No DukaanPost generation charge.",style=MaterialTheme.typography.bodySmall)
+                    }
                     Text(if(com.example.BuildConfig.OFFLINE_PREVIEW) "This preview creates local template copy without a cloud request." else "Free AI: Google may use submitted product details, photos and responses to improve its services, including human review. Do not include names, phone numbers, customer data, people’s faces or confidential information. Your saved shop contact details are not sent automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = safeInputConfirmed, onCheckedChange = { safeInputConfirmed = it }, enabled = !busy)
@@ -625,6 +642,11 @@ fun StudioScreen(
                             }
                         }
 
+                        listOf("Description" to successDraft.description,"SEO keywords" to successDraft.seoKeywords.joinToString(", "),"Poster copy" to successDraft.posterCopy,"Reel / Shorts script" to successDraft.videoScript).filter { it.second.isNotBlank() }.forEach { (label,value) ->
+                            Text(label,style=MaterialTheme.typography.titleSmall);Text(value);TextButton({PosterShareHelper.copyToClipboard(context,label,value);viewModel.notifyMessage("$label copied")}){Text("Copy $label")}
+                        }
+                        if(successDraft.externalSource.isNotBlank()) Text("Imported via AI Connect — review all facts and photos before publishing.",style=MaterialTheme.typography.bodySmall)
+                        if(aiConnectConfig.enabled) OutlinedButton({aiDialog="content"},enabled=!busy,modifier=Modifier.fillMaxWidth().testTag("ai_connect_edit_content")){Text("Edit / regenerate AI content")}
                         Button({showPublish=true},modifier=Modifier.fillMaxWidth(), enabled=!busy) { Text("Publish Now") }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             OutlinedButton({viewModel.saveLocalDraft();onOpenWorkspace()},modifier=Modifier.weight(1f),enabled=!busy){Text("Save Draft")}

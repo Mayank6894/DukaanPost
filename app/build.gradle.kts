@@ -20,7 +20,7 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 6
+        versionCode = 7
         versionName = "1.1"
         buildConfigField("Boolean", "BILLING_TEST_ENABLED", "false")
         buildConfigField("Boolean", "OFFLINE_PREVIEW", "false")
@@ -112,6 +112,7 @@ dependencies {
 
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.ai)
+    implementation("com.google.firebase:firebase-config")
     implementation("com.google.firebase:firebase-appcheck-playintegrity")
     implementation("com.google.firebase:firebase-functions")
     implementation("com.android.billingclient:billing:8.3.0")

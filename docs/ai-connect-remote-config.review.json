@@ -1,0 +1,35 @@
+{
+  "conditions": [],
+  "parameters": {
+    "ai_connect_enabled": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "valueType": "BOOLEAN"
+    },
+    "ai_connect_prompt_version": {
+      "defaultValue": {
+        "value": "1"
+      },
+      "valueType": "STRING"
+    },
+    "ai_connect_photo_prompt": {
+      "defaultValue": {
+        "value": "Act as an expert commercial product photographer. Examine the attached original product photo(s). Identify the actual category, colors, pattern, design, proportions, fabric/material, branding and packaging. Create realistic commercial photographs while preserving the actual product's visible identity. Change only the setting, lighting, composition and presentation. Do not invent features, unseen views, labels, prices, offers or endorsements. If using a model would misrepresent the product, use a studio scene instead. Return separate images, not a collage. If your interface supports only one image per request, create the first requested style and wait for the next request."
+      },
+      "valueType": "STRING"
+    },
+    "ai_connect_content_prompt": {
+      "defaultValue": {
+        "value": "Act as a marketing copywriter for an Indian shop. Use only the product facts provided; do not invent discounts, prices, stock, guarantees, urgency, testimonials, contact details or performance claims. Match the selected language, tone and platform. Return valid JSON only. Keep headlines under 100 characters, captions under 2000, CTA under 140, at most 10 relevant hashtags, and optional description, SEO keywords, poster copy and video script. Leave an unknown field blank."
+      },
+      "valueType": "STRING"
+    },
+    "ai_connect_brief_prompt": {
+      "defaultValue": {
+        "value": "Organize these dictated or typed product details into a clear short product brief. Preserve every confirmed fact, price and offer exactly. Do not add facts or contact details. Return only the improved text, no commentary."
+      },
+      "valueType": "STRING"
+    }
+  }
+}

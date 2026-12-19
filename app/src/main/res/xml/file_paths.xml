@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="shared_posters" path="posters/" />
+    <cache-path name="ai_connect_reference" path="ai_connect_reference/" />
 </paths>
+

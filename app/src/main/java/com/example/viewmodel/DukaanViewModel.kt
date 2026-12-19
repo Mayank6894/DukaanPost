@@ -10,6 +10,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.MarketingAiService
+import com.example.aiconnect.*
 import com.example.local.*
 import com.example.util.CampaignPhotoTools
 import android.net.Uri
@@ -148,7 +149,92 @@ class DukaanViewModel(
     private val _briefError = MutableStateFlow("")
     val briefError = _briefError.asStateFlow()
 
-    init { restoreWorkspace() }
+    private val _aiConfig = MutableStateFlow(AiConnectConfig())
+    val aiConfig = _aiConfig.asStateFlow()
+    init {
+        restoreWorkspace()
+        viewModelScope.launch { runCatching { AiConnectConfig.fetch() }.onSuccess { _aiConfig.value = it } }
+    }
+
+    fun rememberAiHandoff(kind:String, prompt:String, field:ContentField?=null, target:MarketingPlatform?=null): Boolean {
+        if (!_aiConfig.value.enabled || prompt.isBlank() || _photoBusy.value || _assistantBusy.value || _generationState.value is AiGenState.Loading || _generationState.value is AiGenState.Streaming) return false
+        val c=workspace.active
+        val entry=AiHandoffState(kind,prompt,field?.name.orEmpty(),target?.name.orEmpty(),c.brief,c.offer,c.platforms,c.language.name,c.tone.name,c.type.name)
+        workspace.updateActive { it.copy(aiHandoff=entry) }
+        return true
+    }
+
+    /** Save raw input explicitly; review and apply are separate operations. */
+    fun rememberAiImport(expectedId:String, raw:String, kind:String="content"): Boolean {
+        if (workspace.active.id != expectedId || !_aiConfig.value.enabled || raw.isBlank() || raw.length>MAX_AI_IMPORT) return false
+        workspace.updateActive { c -> c.copy(aiHistory=(listOf(AiImportRecord(raw,kind=kind))+c.aiHistory.filterNot { it.raw==raw && it.kind==kind }).take(5)) }
+        return true
+    }
+
+    fun applyExternalBrief(expectedId:String, expectedBrief:String, value:String): Boolean {
+        if (workspace.active.id!=expectedId || workspace.active.brief!=expectedBrief || !_aiConfig.value.enabled || value.isBlank() || value.length>1500 || _photoBusy.value || _assistantBusy.value) { notifyMessage("Brief changed or is invalid. Reopen and review."); return false }
+        editForm { it.copy(brief=value.trim(),aiHandoff=null) }
+        notifyMessage("Imported brief applied. Verify product facts and offers."); return true
+    }
+
+    fun applyExternalContent(expected:LocalCampaign, drafts:List<GeneratedCampaignDraft>):Boolean {
+        val current=workspace.active
+        if (!_aiConfig.value.enabled || current.id!=expected.id || current.brief!=expected.brief || current.offer!=expected.offer || current.platforms!=expected.platforms || current.type!=expected.type || current.language!=expected.language || current.tone!=expected.tone || current.results!=expected.results || _photoBusy.value || _assistantBusy.value || _generationState.value is AiGenState.Loading || _generationState.value is AiGenState.Streaming) {
+            notifyMessage("Campaign changed. Reopen AI Connect and review again."); return false
+        }
+        if (drafts.isEmpty() || drafts.distinctBy { it.platform }.size!=drafts.size || drafts.any { !AiConnect.valid(it) || it.platform !in AiConnect.platforms(current) }) { notifyMessage("Complete a valid headline and caption for each imported platform."); return false }
+        val revised=drafts.map { it.copy(offerBadge=current.offer.take(30),language=current.language,campaignType=current.type,posterTheme=PosterTheme.entries.firstOrNull { theme -> theme.label==workspace.state.value.brand.accent } ?: it.posterTheme,externalSource="AI Connect") }
+        val merged=(current.results.filterNot { old -> revised.any { it.platform==old.platform } } + revised).filter { it.platform in AiConnect.platforms(current) }.sortedBy { it.platform.ordinal }
+        workspace.updateActive { it.copy(results=merged,shared=emptyList(),confirmed=emptyList(),wizardStep=5,selectedPlatform=revised.first().platform.name,aiHandoff=null) }
+        restoreWorkspace(); notifyMessage("${revised.size} imported campaign(s) ready. Review before sharing."); return true
+    }
+
+    /** Import to separate gallery; no automatic replacement or external uploads. */
+    fun importAiPhotos(uris:List<Uri>, expectedId:String=workspace.active.id) {
+        if (!_aiConfig.value.enabled || _photoBusy.value || workspace.active.id!=expectedId || _generationState.value is AiGenState.Loading || _generationState.value is AiGenState.Streaming) { notifyMessage("Wait or open the correct campaign first."); return }
+        val initial=workspace.active.aiGallery
+        val remaining=MAX_AI_GALLERY-initial.size
+        if(remaining<=0) { notifyMessage("AI gallery is full (36 photos). Use or remove imported photos first."); return }
+        _photoBusy.value=true
+        viewModelScope.launch {
+            try {
+                val added=withContext(Dispatchers.IO) {
+                    val known=initial.map { it.hash }.toMutableSet()
+                    uris.take(remaining).mapNotNull { uri ->
+                        if (uri.scheme!="content") return@mapNotNull null
+                        val bitmap=CampaignPhotoTools.read(appContext,uri) ?: return@mapNotNull null
+                        try {
+                            // Hash a normalized pixel representation, not a public URI or file name.
+                            val digest=java.security.MessageDigest.getInstance("SHA-256")
+                            val row=IntArray(bitmap.width)
+                            digest.update("${bitmap.width}x${bitmap.height}".toByteArray())
+                            val bytes=java.nio.ByteBuffer.allocate(bitmap.width*4)
+                            for(y in 0 until bitmap.height) { bitmap.getPixels(row,0,bitmap.width,0,y,bitmap.width,1); bytes.clear(); row.forEach { bytes.putInt(it) }; digest.update(bytes.array()) }
+                            val hash=digest.digest().joinToString("") { "%02x".format(it) }
+                            if(!known.add(hash)) null else AiGalleryPhoto(workspace.saveBitmap(bitmap,png=true),hash)
+                        } finally { bitmap.recycle() }
+                    }
+                }
+                if(workspace.active.id==expectedId && added.isNotEmpty()) workspace.updateActive { it.copy(aiGallery=(it.aiGallery+added).take(MAX_AI_GALLERY),wizardStep=2) }
+                notifyMessage(if(added.isEmpty()) "No new valid photos imported (duplicates or unreadable files)." else "${added.size} photo(s) imported. Originals unchanged; select photos in AI Gallery.")
+            } catch(e:CancellationException) { throw e } catch(_:Exception) { notifyMessage("Could not import images. Check storage and try again.") } finally { _photoBusy.value=false }
+        }
+    }
+    fun applyAiPhotos(expectedId:String, paths:List<String>):Boolean {
+        if (!_aiConfig.value.enabled || workspace.active.id!=expectedId || _photoBusy.value || _generationState.value is AiGenState.Loading || _generationState.value is AiGenState.Streaming) return false
+        return runCatching {
+            require(paths.all { workspace.hasMedia(it) }) { "A photo is unavailable. No selection changed." }
+            val next=workspace.active.selectAiPhotos(paths)
+            editForm { next.copy(wizardStep=2) }; refreshPhotos(); notifyMessage("${paths.size} photos selected. Original and unused photos are preserved."); true
+        }.getOrElse { notifyMessage(it.message ?: "Select up to six photos."); false }
+    }
+    fun removeAiGalleryPhoto(expectedId:String,path:String) {
+        if(workspace.active.id!=expectedId || _photoBusy.value || !_aiConfig.value.enabled) return
+        if(workspace.active.photos.any { it.current==path }) { notifyMessage("Remove or replace the selected campaign photo first."); return }
+        workspace.updateActive { it.copy(aiGallery=it.aiGallery.filterNot { photo -> photo.path==path }) }
+        workspace.pruneMedia(); notifyMessage("Imported photo removed from gallery.")
+    }
+
 
     private fun refreshPhotos() {
         val refs = workspace.active.photos

@@ -121,7 +121,12 @@ data class GeneratedCampaignDraft(
     val platform: MarketingPlatform,
     val campaignType: CampaignType,
     val language: PostLanguage,
-    val posterTheme: PosterTheme = PosterTheme.TERRACOTTA
+    val posterTheme: PosterTheme = PosterTheme.TERRACOTTA,
+    val description: String = "",
+    val seoKeywords: List<String> = emptyList(),
+    val posterCopy: String = "",
+    val videoScript: String = "",
+    val externalSource: String = ""
 )
 
 data class CampaignIdea(

@@ -1,6 +1,10 @@
 package com.example
 
 import android.os.Bundle
+import android.content.Intent
+import com.example.aiconnect.IncomingShare
+import com.example.ui.screens.AiIncomingShareDialog
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -135,8 +139,17 @@ private val NAV_TABS = listOf(
 )
 
 class MainActivity : ComponentActivity() {
+    private val incoming = MutableStateFlow<IncomingShare?>(null)
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        incoming.value=IncomingShare.from(intent)
+    }
+    private fun clearIncoming() { incoming.value=null; setIntent(Intent(this,MainActivity::class.java)) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        incoming.value=IncomingShare.from(intent)
 
         // Configure App Check with launch intent before any UI or Firebase operations
         if (!BuildConfig.OFFLINE_PREVIEW) configureAppCheck(this)
@@ -148,7 +161,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    DukaanPostEntry()
+                    DukaanPostEntry(incoming, ::clearIncoming)
                 }
             }
         }
@@ -156,7 +169,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun DukaanPostEntry() {
+private fun DukaanPostEntry(incoming:MutableStateFlow<IncomingShare?>, onConsumed:()->Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("dukaanpost_onboarding", android.content.Context.MODE_PRIVATE) }
     var hasSeen by rememberSaveable { mutableStateOf(prefs.getBoolean("tour_seen_v1", false)) }
@@ -169,8 +182,8 @@ private fun DukaanPostEntry() {
     if (!hasSeen) {
         AppTourScreen(onFinish = { finishTour() })
     } else {
-        if (BuildConfig.OFFLINE_PREVIEW) AuthenticatedDukaanShell(currentUserId = "offline-preview", onTour = { showTour = true })
-        else DukaanPostApp(onTour = { showTour = true })
+        if (BuildConfig.OFFLINE_PREVIEW) AuthenticatedDukaanShell(currentUserId = "offline-preview", onTour = { showTour = true },incoming=incoming,onConsumed=onConsumed)
+        else DukaanPostApp(onTour = { showTour = true },incoming=incoming,onConsumed=onConsumed)
         if (showTour) {
             Dialog(onDismissRequest = { finishTour() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -182,7 +195,7 @@ private fun DukaanPostEntry() {
 }
 
 @Composable
-fun DukaanPostApp(onTour: () -> Unit) {
+fun DukaanPostApp(onTour: () -> Unit, incoming:MutableStateFlow<IncomingShare?>, onConsumed:()->Unit) {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -198,14 +211,14 @@ fun DukaanPostApp(onTour: () -> Unit) {
     } else {
         val uid = user.uid
         key(uid) {
-            AuthenticatedDukaanShell(currentUserId = uid, onTour = onTour)
+            AuthenticatedDukaanShell(currentUserId = uid, onTour = onTour,incoming=incoming,onConsumed=onConsumed)
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AuthenticatedDukaanShell(currentUserId: String, onTour: () -> Unit) {
+private fun AuthenticatedDukaanShell(currentUserId: String, onTour: () -> Unit, incoming:MutableStateFlow<IncomingShare?>, onConsumed:()->Unit) {
     val dukaanViewModel: DukaanViewModel = viewModel(
         key = currentUserId,
         factory = viewModelFactory {
@@ -255,6 +268,13 @@ private fun AuthenticatedDukaanShell(currentUserId: String, onTour: () -> Unit) 
             launchSingleTop = true
             restoreState = false
         }
+    }
+
+    val shared by incoming.collectAsStateWithLifecycle()
+    val aiConnectConfig by dukaanViewModel.aiConfig.collectAsStateWithLifecycle()
+    shared?.let { item ->
+        if(aiConnectConfig.enabled) AiIncomingShareDialog(dukaanViewModel,item,onConsumed,{ openEditor(); onConsumed() })
+        else AlertDialog(onDismissRequest=onConsumed,title={Text("AI Connect unavailable")},text={Text("Import is currently disabled by the owner. Nothing was saved.")},confirmButton={TextButton(onConsumed){Text("Close")}})
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {

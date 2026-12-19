@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import com.example.model.*
+import com.example.aiconnect.*
 import java.io.File
 import java.util.UUID
 
@@ -26,7 +27,11 @@ const val MAX_CAMPAIGN_PHOTOS = 6
     val shared: List<String> = emptyList(), val confirmed: List<String> = emptyList(),
     val updated: Long = System.currentTimeMillis(),
     val wizardStep: Int = 0,
-    val selectedPlatform: String = ""
+    val selectedPlatform: String = "",
+    val aiGallery: List<AiGalleryPhoto> = emptyList(),
+    val archivedOriginals: List<LocalPhoto> = emptyList(),
+    val aiHandoff: AiHandoffState? = null,
+    val aiHistory: List<AiImportRecord> = emptyList()
 ) {
     val resumeStep get() = if (wizardStep == 0) { if (results.isEmpty()) 1 else 5 } else wizardStep.coerceIn(1, if (results.isEmpty()) 4 else 5)
     val selectedResult get() = results.firstOrNull { it.platform.name == selectedPlatform } ?: results.firstOrNull()
@@ -40,8 +45,16 @@ const val MAX_CAMPAIGN_PHOTOS = 6
         require(next.size <= MAX_CAMPAIGN_PHOTOS) { "Remove other photos to make space for all designs. No photos were changed." }
         return copy(photos = next).invalidateResults()
     }
+    fun selectAiPhotos(paths: List<String>): LocalCampaign {
+        require(paths.isNotEmpty() && paths.size <= MAX_CAMPAIGN_PHOTOS && paths.distinct().size == paths.size) { "Select one to six different photos." }
+        val originals = (archivedOriginals + photos).distinctBy { it.current }
+        val available = originals.associateBy { it.current }
+        val imported = aiGallery.associateBy { it.path }
+        val next = paths.map { path -> available[path] ?: imported[path]?.let { LocalPhoto(it.path) } ?: error("Unknown photo; no selection changed.") }
+        return copy(photos=next, archivedOriginals=originals).invalidateResults()
+    }
     val name get() = results.firstOrNull()?.title ?: brief.lineSequence().firstOrNull()?.trim()?.take(60)?.ifBlank { null } ?: "Untitled campaign"
-    val hasContent get() = brief.isNotBlank() || offer.isNotBlank() || photos.isNotEmpty() || results.isNotEmpty()
+    val hasContent get() = brief.isNotBlank() || offer.isNotBlank() || photos.isNotEmpty() || results.isNotEmpty() || aiGallery.isNotEmpty() || aiHistory.isNotEmpty() || archivedOriginals.isNotEmpty()
 }
 @Serializable data class LocalProduct(
     val id: String = UUID.randomUUID().toString(), val name: String, val article: String = "",
@@ -62,7 +75,7 @@ const val MAX_CAMPAIGN_PHOTOS = 6
     fun newDraft(seed: LocalCampaign = LocalCampaign()): WorkspaceData {
         val kept = campaigns.filter { it.hasContent || it.id != activeId }
         require(kept.size < 100) { "Delete an old draft before creating more." }
-        val next = seed.copy(id = UUID.randomUUID().toString(), updated = System.currentTimeMillis())
+        val next = seed.copy(id = UUID.randomUUID().toString(), updated = System.currentTimeMillis(), aiHandoff = null)
         return copy(activeId = next.id, campaigns = kept + next)
     }
     fun openDraft(id: String): WorkspaceData {
@@ -147,6 +160,7 @@ class LocalWorkspace(context: Context, uid: String) {
             return id
         } catch (e: Exception) { file.delete(); throw e }
     }
+    fun mediaFile(id:String): File? = if(hasMedia(id)) File(media,id) else null
     fun hasMedia(id: String): Boolean = id.matches(Regex("[a-f0-9-]{36}\\.(jpg|png)")) && File(media,id).isFile
     fun bitmap(id: String): Bitmap? {
         if (!id.matches(Regex("[a-f0-9-]{36}\\.(jpg|png)"))) return null
@@ -154,8 +168,9 @@ class LocalWorkspace(context: Context, uid: String) {
     }
     fun pruneMedia() {
         val d = _state.value
-        val used = (d.campaigns.flatMap { it.photos } + d.products.flatMap { it.photos })
+        val used = (d.campaigns.flatMap { it.photos + it.archivedOriginals } + d.products.flatMap { it.photos })
             .flatMap { listOf(it.original, it.edited) + it.variants.map { v -> v.path } }.toMutableSet()
+        used.addAll(d.campaigns.flatMap { it.aiGallery }.map { it.path })
         used.add(d.brand.logo)
         media.listFiles()?.filter { it.name !in used && System.currentTimeMillis() - it.lastModified() > 60000 }?.forEach { it.delete() }
     }
