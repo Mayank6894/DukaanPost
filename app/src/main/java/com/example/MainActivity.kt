@@ -142,14 +142,27 @@ class MainActivity : ComponentActivity() {
     private val incoming = MutableStateFlow<IncomingShare?>(null)
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
-        incoming.value=IncomingShare.from(intent)
+        // Keep the activity's original launch identity intact (including after a warm share).
+        // The current share is stored separately and survives a configuration change.
+        IncomingShare.from(intent)?.let { incoming.value=it }
     }
-    private fun clearIncoming() { incoming.value=null; setIntent(Intent(this,MainActivity::class.java)) }
+    private fun clearIncoming() { incoming.value=null }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        incoming.value?.let { pending ->
+            outState.putStringArrayList("pending_ai_images", ArrayList(pending.images.map { it.toString() }))
+            outState.putString("pending_ai_text",pending.text)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        incoming.value=IncomingShare.from(intent)
+        incoming.value=if(savedInstanceState==null) IncomingShare.from(intent) else {
+            val images=savedInstanceState.getStringArrayList("pending_ai_images").orEmpty().map(android.net.Uri::parse).filter { it.scheme=="content" }.take(com.example.aiconnect.MAX_AI_GALLERY)
+            val text=savedInstanceState.getString("pending_ai_text").orEmpty().take(com.example.aiconnect.MAX_AI_IMPORT)
+            if(images.isNotEmpty() || text.isNotBlank()) IncomingShare(images,text) else null
+        }
 
         // Configure App Check with launch intent before any UI or Firebase operations
         if (!BuildConfig.OFFLINE_PREVIEW) configureAppCheck(this)

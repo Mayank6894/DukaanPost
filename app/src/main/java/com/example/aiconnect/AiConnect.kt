@@ -22,7 +22,7 @@ object AiConnect {
     fun photo(c: LocalCampaign, selectedStyle: Int? = null, modelShot: Boolean = false, template: String = PHOTO_PROMPT): String {
         val requested = if (selectedStyle == null) styles else listOf(styles[selectedStyle.coerceIn(styles.indices)])
         val styleText = if (modelShot) requested.map { if (it == "Creative showcase") "Model photoshoot if suitable and accurately representing the product; otherwise creative showcase" else it } else requested
-        return "${template.trim()}\n\n${facts(c)}\nAdapt the scenery to the product category automatically. ${styleText.size} separate image(s): ${styleText.joinToString("; ")}. Preserve the product and do not add poster text."
+        return "${template.trim()}\n\n${facts(c)}\nAdapt the scenery to the actual product category: clothing — fabric detail and authentic mannequin/model if requested; jewelry — macro detail and premium display; food — fresh tabletop and natural light; electronics — clean technical studio and accurate device proportions; cosmetics — ingredient-neutral studio and packaging detail; furniture/home goods — plausible room scene. For other products choose a suitable commercial setup. ${styleText.size} separate image(s): ${styleText.joinToString("; ")}. Preserve the product and do not add poster text."
     }
     fun content(c: LocalCampaign, field: ContentField? = null, target: MarketingPlatform? = null, template: String = CONTENT_PROMPT): String {
         val selected = if (target != null && target in platforms(c)) listOf(target) else platforms(c)

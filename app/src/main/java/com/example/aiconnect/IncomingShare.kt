@@ -6,7 +6,8 @@ import androidx.core.content.IntentCompat
 
 data class IncomingShare(val images:List<Uri> = emptyList(), val text:String="") {
     companion object {
-        fun from(intent:Intent?):IncomingShare? {
+        fun from(intent:Intent?):IncomingShare? = runCatching { extract(intent) }.getOrNull()
+        private fun extract(intent:Intent?):IncomingShare? {
             if(intent==null || intent.action !in listOf(Intent.ACTION_SEND,Intent.ACTION_SEND_MULTIPLE)) return null
             val type=intent.type.orEmpty()
             if(type.startsWith("image/")) {
