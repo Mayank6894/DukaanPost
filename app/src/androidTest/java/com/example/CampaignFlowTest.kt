@@ -34,7 +34,7 @@ class CampaignFlowTest {
         ui.onNodeWithText("Save Draft",substring=false).performScrollTo().performClick()
         ui.onNodeWithText("New campaign",substring=false).performScrollTo().performClick()
         ui.onNodeWithText("Step 1 of 5",substring=true).assertExists()
-        ui.onNodeWithTag("offer_prompt_input").assertTextContains("")
+        ui.onNodeWithTag("offer_prompt_input").assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
         ui.onNodeWithText("Drafts",substring=false).performScrollTo().performClick()
         // This fresh emulator starts with a single content-bearing draft.
         ui.onNodeWithText("Resume",substring=false).performScrollTo().performClick()

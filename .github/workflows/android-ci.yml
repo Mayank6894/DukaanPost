@@ -37,8 +37,6 @@ jobs:
           with open("app/google-services.json", "w") as f: json.dump(config, f)
           PY
       - run: bash gradlew --no-daemon :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
-      - name: Compile release bundle and lint (fixture only; never upload)
-        run: bash gradlew --no-daemon :app:bundleRelease :app:lintRelease
       - name: Compile consent-gated AdMob demo only (no ad requests)
         run: bash gradlew --no-daemon -PdukaanpostAdMobDemo=true :app:compileDebugKotlin :app:processDebugMainManifest
       - name: Build offline owner preview
@@ -68,6 +66,17 @@ jobs:
           name: DukaanPost-Preview
           path: preview-output/
           retention-days: 14
+      - name: Restore unconnected release fixture
+        run: |
+          python3 - <<'PY'
+          import json
+          path = "app/google-services.json"
+          with open(path) as f: config = json.load(f)
+          config["client"][0]["client_info"]["android_client_info"]["package_name"] = "com.aistudio.dukaanpost.mkrtxz"
+          with open(path, "w") as f: json.dump(config, f)
+          PY
+      - name: Compile unsigned release bundle and lint (fixture only; never upload)
+        run: bash gradlew --no-daemon :app:bundleRelease :app:lintRelease
   offline-ui:
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -109,7 +118,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: bash gradlew --no-daemon -PdukaanpostOfflinePreview=true :app:connectedDebugAndroidTest
+          script: bash gradlew --no-daemon -PdukaanpostOfflinePreview=true -PdukaanpostUiTests=true :app:connectedDebugAndroidTest
       - name: Upload instrumentation reports
         if: always()
         uses: actions/upload-artifact@v4
