@@ -14,6 +14,8 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -93,6 +95,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.serialization.Serializable
+import kotlinx.coroutines.flow.collectLatest
 
 @Serializable
 data object HomeRoute
@@ -231,7 +234,7 @@ private fun AuthenticatedDukaanShell(currentUserId: String, onTour: () -> Unit) 
         title = { Text("✓ Shop saved successfully") }, text = { Text("Your shop details are ready. Start creating your next campaign.") },
         confirmButton = { TextButton({ showShopSuccess = false }) { Text("Continue") } })
     LaunchedEffect(dukaanViewModel) {
-        dukaanViewModel.actionMessage.collect { msg ->
+        dukaanViewModel.actionMessage.collectLatest { msg ->
             if (msg == "Shop profile saved successfully!") showShopSuccess = true else snackbarHostState.showSnackbar(msg)
         }
     }
@@ -259,7 +262,7 @@ private fun AuthenticatedDukaanShell(currentUserId: String, onTour: () -> Unit) 
 
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+
             topBar = {
                 CenterAlignedTopAppBar(
                     title = {
@@ -329,11 +332,13 @@ private fun AuthenticatedDukaanShell(currentUserId: String, onTour: () -> Unit) 
                     }
                 }
 
-                NavHost(
-                    navController = navController,
-                    startDestination = HomeRoute,
-                    modifier = Modifier.weight(1f)
-                ) {
+                Column(Modifier.weight(1f).fillMaxSize()) {
+                    SnackbarHost(hostState = snackbarHostState, modifier = Modifier.fillMaxWidth())
+                    NavHost(
+                        navController = navController,
+                        startDestination = HomeRoute,
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    ) {
                     composable<HomeRoute> {
                         HomeScreen(dukaanViewModel,
                             onCreate = { navigateTopLevel(StudioRoute) },
@@ -381,6 +386,7 @@ private fun AuthenticatedDukaanShell(currentUserId: String, onTour: () -> Unit) 
                         ShopProfileScreen(viewModel = dukaanViewModel, onSaved = {
                             if (navController.currentDestination?.hasRoute<ShopRoute>() == true) navigateTopLevel(HomeRoute)
                         })
+                    }
                     }
                 }
             }

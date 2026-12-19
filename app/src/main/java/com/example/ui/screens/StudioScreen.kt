@@ -228,7 +228,7 @@ fun StudioScreen(
             Text("Editing locally • changes auto-save",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.secondary)
             Text("Add a product photo or describe your offer. Choose where you want to share.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val stepTitles = listOf("Product details", "Product photos", "Platforms", "Style & generate", "Review & publish")
-            Text("Step $step of 5 • ${stepTitles[step-1]}", style=MaterialTheme.typography.titleMedium)
+            Text("Step $step of 5 • ${stepTitles[step-1]}", style=MaterialTheme.typography.titleMedium, modifier=Modifier.testTag("campaign_step"))
             LinearProgressIndicator(progress={step/5f},modifier=Modifier.fillMaxWidth())
             if(com.example.BuildConfig.OFFLINE_PREVIEW) Text("Offline preview • templates only; no AI cloud calls",style=MaterialTheme.typography.labelSmall)
             // Main Campaign Generator Card

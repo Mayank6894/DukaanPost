@@ -13,6 +13,12 @@ import org.junit.Assume.assumeTrue
 class CampaignFlowTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
+    private fun waitForStep(n: Int) {
+        ui.waitUntil(timeoutMillis=10000) {
+            ui.onAllNodes(hasTestTag("campaign_step").and(hasText("Step $n of 5",substring=true))).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     @Test fun onboardingFormatSaveNewResumeAndRecreate() {
         assumeTrue(BuildConfig.OFFLINE_PREVIEW)
         ui.waitUntil(timeoutMillis = 20000) {
@@ -30,15 +36,15 @@ class CampaignFlowTest {
         ui.onNodeWithText("Use suggestion").assertExists().performClick()
         ui.onNodeWithTag("offer_prompt_input").assertTextContains("• QA Cotton shirt 499")
         ui.onNodeWithText("Next",substring=false).performScrollTo().performClick()
-        ui.onNodeWithText("Step 2 of 5",substring=true).assertExists()
+        waitForStep(2)
         ui.onNodeWithText("Save Draft",substring=false).performScrollTo().performClick()
         ui.onNodeWithText("New campaign",substring=false).performScrollTo().performClick()
-        ui.onNodeWithText("Step 1 of 5",substring=true).assertExists()
+        waitForStep(1)
         ui.onNodeWithTag("offer_prompt_input").assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
         ui.onNodeWithText("Drafts",substring=false).performScrollTo().performClick()
         // This fresh emulator starts with a single content-bearing draft.
         ui.onNodeWithText("Resume",substring=false).performScrollTo().performClick()
-        ui.onNodeWithText("Step 2 of 5",substring=true).assertExists()
+        waitForStep(2)
         ui.activityRule.scenario.recreate()
         ui.waitUntil(timeoutMillis=15000) {
             ui.onAllNodesWithText("Step 2 of 5",substring=true).fetchSemanticsNodes().isNotEmpty()
