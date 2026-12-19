@@ -145,7 +145,11 @@ fun StudioScreen(
     var showAssistantConsent by remember { mutableStateOf(false) }
     var showPublish by remember { mutableStateOf(false) }
     var showSchedule by remember { mutableStateOf(false) }
+    var step by rememberSaveable(active.id) { mutableStateOf(if (active.results.isNotEmpty()) 5 else 1) }
     val scroll = rememberScrollState()
+    LaunchedEffect(step) { scroll.scrollTo(0) }
+    LaunchedEffect(genState) { if (genState is AiGenState.Success) step = 5 }
+
     var scrollToResult by remember { mutableStateOf(false) }
     var resultOffset by remember { mutableStateOf(0) }
     LaunchedEffect(genState, resultOffset) {
@@ -207,8 +211,12 @@ fun StudioScreen(
             }
             Text("Editing locally • changes auto-save",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.secondary)
             Text("Add a product photo or describe your offer. Choose where you want to share.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val stepTitles = listOf("Product details", "Product photos", "Platforms", "Style & generate", "Review & publish")
+            Text("Step $step of 5 • ${stepTitles[step-1]}", style=MaterialTheme.typography.titleMedium)
+            LinearProgressIndicator(progress={step/5f},modifier=Modifier.fillMaxWidth())
+            if(com.example.BuildConfig.OFFLINE_PREVIEW) Text("Offline preview • templates only; no AI cloud calls",style=MaterialTheme.typography.labelSmall)
             // Main Campaign Generator Card
-            ElevatedCard(
+            if(step<5) ElevatedCard(
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.elevatedCardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
@@ -219,6 +227,7 @@ fun StudioScreen(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    if(step==1){
                     Text(
                         text = "Product details",
                         style = MaterialTheme.typography.titleLarge
@@ -264,6 +273,8 @@ fun StudioScreen(
                         }
                     }
                     Text("Voice uses your device's speech service. Check all numbers before continuing.",style=MaterialTheme.typography.bodySmall)
+                    }
+                    if(step==2){
                     Text("Product photos (${active.photos.size}/5)",style=MaterialTheme.typography.titleMedium)
                     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         OutlinedButton(onClick={photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},enabled=!busy&&active.photos.size<MAX_CAMPAIGN_PHOTOS,modifier=Modifier.testTag("pick_photo_button")){
@@ -295,6 +306,8 @@ fun StudioScreen(
                         }
                     }
 
+                    }
+                    if(step==3){
                     Text(
                         text = "Where do you want to share?",
                         style = MaterialTheme.typography.titleSmall,
@@ -317,6 +330,8 @@ fun StudioScreen(
                         }
                     }
 
+                    }
+                    if(step==4){
                     Text(
                         text = "Campaign Goal",
                         style = MaterialTheme.typography.titleSmall,
@@ -365,7 +380,7 @@ fun StudioScreen(
                         }
                     }
 
-                    Text("Free AI: Google may use submitted product details, photos and responses to improve its services, including human review. Do not include names, phone numbers, customer data, people’s faces or confidential information. Your saved shop contact details are not sent automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if(com.example.BuildConfig.OFFLINE_PREVIEW) "This preview creates local template copy without a cloud request." else "Free AI: Google may use submitted product details, photos and responses to improve its services, including human review. Do not include names, phone numbers, customer data, people’s faces or confidential information. Your saved shop contact details are not sent automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = safeInputConfirmed, onCheckedChange = { safeInputConfirmed = it }, enabled = !busy)
                         Text("I confirm this brief and photos contain only non-personal, non-confidential product information.", style = MaterialTheme.typography.bodySmall)
@@ -424,8 +439,16 @@ fun StudioScreen(
                             }
                         }
                     }
+                    }
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        if(step>1) OutlinedButton({step--},modifier=Modifier.weight(1f),enabled=!busy){Text("Back")}
+                        if(step<4) Button({step++},modifier=Modifier.weight(1f),enabled=!busy&&(step!=3||selectedPlatforms.isNotEmpty())){Text("Next")}
+                    }
+                    if(step<4) OutlinedButton({viewModel.saveLocalDraft();onOpenWorkspace()},modifier=Modifier.fillMaxWidth(),enabled=!busy&&active.hasContent){Text("Save Draft")}
+                    if(step==4 && active.results.isNotEmpty() && !busy) TextButton({step=5}){Text("Review existing results")}
                 }
             }
+            if(step==5 && genState !is AiGenState.Success) Button({step=4}){Text("Back to campaign")}
 
             if (generationNote.isNotBlank()) {
                 Text(generationNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -459,7 +482,7 @@ fun StudioScreen(
 
             // Generated Campaign Output Card
             val successDraft = (genState as? AiGenState.Success)?.draft
-            if (successDraft != null) {
+            if (successDraft != null && step==5) {
                 ElevatedCard(
                     shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.elevatedCardColors(
@@ -474,7 +497,10 @@ fun StudioScreen(
                         modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text("Your campaigns", style = MaterialTheme.typography.titleLarge)
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            Text("Your campaigns",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
+                            TextButton({step=4}){Text("Edit inputs")}
+                        }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             drafts.forEach { draft ->
                                 FilterChip(
@@ -484,7 +510,12 @@ fun StudioScreen(
                                 )
                             }
                         }
-                        ReportAiContent { reason -> viewModel.reportAiContent(successDraft, reason) }
+                        val brandLogo = remember(localState.brand.logo) { viewModel.workspace.bitmap(localState.brand.logo) }
+                        val preview = remember(successDraft,attachedBitmap,shopProfile,brandLogo) {
+                            PosterShareHelper.renderPosterBitmap(shopProfile?.shopName.orEmpty(),shopProfile?.city.orEmpty(),shopProfile?.contactPhone.orEmpty(),successDraft.offerBadge,successDraft.title,successDraft.callToAction,successDraft.posterTheme,attachedBitmap,brandLogo=brandLogo)
+                        }
+                        Image(preview.asImageBitmap(),"Campaign poster preview",Modifier.fillMaxWidth().height(285.dp).clip(RoundedCornerShape(14.dp)),contentScale=ContentScale.Fit)
+                        if(!com.example.BuildConfig.OFFLINE_PREVIEW) ReportAiContent { reason -> viewModel.reportAiContent(successDraft, reason) }
                         Text("Review all prices, offers and details before sharing.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -654,7 +685,7 @@ fun StudioScreen(
             }
 
             // Quick AI Campaign Ideas Strip
-            ElevatedCard(
+            if(step==1) ElevatedCard(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.elevatedCardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow

@@ -202,6 +202,15 @@ class DukaanViewModel(
         refreshPhotos(); notifyMessage("Photo design selected.")
     }
 
+    fun addVariantToCampaign(index: Int, variant: LocalVariant) {
+        val source=workspace.active.photos.getOrNull(index) ?: return
+        if (_photoBusy.value || variant !in source.variants) return
+        if(workspace.active.photos.size>=MAX_CAMPAIGN_PHOTOS){notifyMessage("Campaign has five photos. Remove one first.");return}
+        if(workspace.active.photos.any { it.current==variant.path }){notifyMessage("This design is already selected.");return}
+        workspace.updateActive { c->c.copy(photos=c.photos+source.copy(edited=variant.path),shared=emptyList(),confirmed=emptyList()) }
+        refreshPhotos();notifyMessage("Design added to campaign.")
+    }
+
     fun addPhotos(uris: List<Uri>) {
         if (_photoBusy.value) return
         val campaignId = workspace.active.id

@@ -47,6 +47,7 @@ fun PhotoStudioDialog(source: Bitmap, original: Bitmap, onDismiss: () -> Unit, o
                     OutlinedButton({ redo?.let { previous=current;current=it;redo=null } },enabled=redo!=null&&!busy) { Text("Redo") }
                 }
                 Button(onClick={
+                    if(com.example.BuildConfig.OFFLINE_PREVIEW){error="AI background removal is only available in the live version.";return@Button}
                     busy=true; error=""
                     scope.launch {
                         try { apply(CampaignPhotoTools.removeBackground(current)) }
